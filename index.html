@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#141122" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Sunset Highway 3D — Ultimate Racing</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff963a'/%3E%3Cstop offset='1' stop-color='%23ff3e55'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23161326'/%3E%3Ccircle cx='32' cy='28' r='14' fill='url(%23g)'/%3E%3Cpolygon points='12,54 26,34 38,34 52,54' fill='%232e313b'/%3E%3Cline x1='32' y1='36' x2='32' y2='52' stroke='%23ffd24d' stroke-width='3' stroke-dasharray='5 4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Full-screen Three.js 3D WebGL viewport -->
+  <div id="game-container" aria-label="3D racing game viewport"></div>
+
+  <!-- ======================== MAIN MENU (Over Live 3D Showroom) ======================== -->
+  <section id="menu-screen" class="screen-overlay menu-overlay" aria-label="Main Menu">
+    <div class="topbar">
+      <div class="brand-lockup">
+        <h1 class="game-title">SUNSET <span>HIGHWAY 3D</span></h1>
+        <span class="car-tag" id="menu-active-car">Suzuki Swift · India</span>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-open-profile" class="stat-pill clickable" type="button" title="Player Profile">
+          <span class="lvl-badge" id="menu-level">LV 1</span>
+          <span class="xp-bar"><i id="menu-xp-fill"></i></span>
+        </button>
+        <div class="stat-pill coin-pill">
+          <span class="coin-icon" aria-hidden="true">★</span>
+          <strong id="menu-coins">1,500</strong>
+        </div>
+        <button id="btn-open-rewards" class="icon-btn badge-host" type="button" aria-label="Daily Rewards & Missions" title="Daily Rewards">
+          🎁
+          <span id="rewards-dot" class="notify-dot hidden"></span>
+        </button>
+        <button id="btn-menu-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings">⚙</button>
+      </div>
+    </div>
+
+    <div class="menu-spacer">
+      <div class="drag-hint">Drag to inspect 3D car</div>
+    </div>
+
+    <div class="menu-dock">
+      <div class="mode-grid three-modes">
+        <button id="btn-mode-endless" class="mode-card primary-mode" type="button">
+          <strong>NORMAL RACE</strong>
+          <span>Endless Highway</span>
+        </button>
+        <button id="btn-mode-drag" class="mode-card drag-accent" type="button">
+          <strong>DRAG RACE</strong>
+          <span>1/4 &amp; 1/2 Mile</span>
+        </button>
+        <button id="btn-mode-mp" class="mode-card mp-accent" type="button">
+          <strong>FRIENDS &amp; MP</strong>
+          <span>Online 2P &amp; Rooms</span>
+        </button>
+      </div>
+
+      <div class="quick-nav six-nav">
+        <button id="btn-open-garage" class="nav-pill" type="button">🚗 Garage</button>
+        <button id="btn-open-collection" class="nav-pill" type="button">🏎 Collection</button>
+        <button id="btn-open-workshop" class="nav-pill" type="button">🔧 Customize</button>
+        <button id="btn-open-maps" class="nav-pill" type="button">🌍 World Maps</button>
+        <button id="btn-mode-career" class="nav-pill" type="button">🏁 Career (<span id="menu-career-prog">0/8</span>)</button>
+        <button id="btn-open-rewards-nav" class="nav-pill" type="button">🎁 Rewards</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== GARAGE / CAR COLLECTION (3D Live Preview) ======================== -->
+  <section id="garage-screen" class="screen-overlay side-overlay hidden" aria-label="Garage">
+    <div class="panel-topbar">
+      <button id="btn-garage-back" class="btn-back" type="button">← MENU</button>
+      <h2>GARAGE &amp; COLLECTION</h2>
+      <div class="stat-pill coin-pill"><span class="coin-icon">★</span><strong id="garage-coins">0</strong></div>
+    </div>
+
+    <div class="garage-layout">
+      <div class="garage-info glass-panel">
+        <div class="tier-pill" id="garage-car-tier">STARTER</div>
+        <h3 id="garage-car-name">Suzuki Swift</h3>
+        <small class="disclaimer">Unofficial inspired 3D representation</small>
+
+        <div class="spec-bars" id="garage-spec-bars"></div>
+
+        <div class="garage-actions">
+          <button id="btn-garage-action" class="btn-primary" type="button">SELECTED</button>
+          <button id="btn-garage-custom" class="btn-secondary" type="button">CUSTOMIZE</button>
+        </div>
+        <div class="cam-bar" aria-label="Showroom camera controls">
+          <button type="button" class="cam-btn" data-cam-view="34">3/4</button>
+          <button type="button" class="cam-btn" data-cam-view="front">Front</button>
+          <button type="button" class="cam-btn" data-cam-view="side">Side</button>
+          <button type="button" class="cam-btn" data-cam-view="rear">Rear</button>
+          <button type="button" class="cam-btn" data-cam-view="zoom_in">+</button>
+          <button type="button" class="cam-btn" data-cam-view="zoom_out">−</button>
+        </div>
+      </div>
+
+      <div class="garage-drawer glass-panel">
+        <div class="tab-row" id="garage-tier-tabs"></div>
+        <div class="car-list-scroll" id="garage-car-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== CUSTOMIZATION WORKSHOP (3D Rotating Preview) ======================== -->
+  <section id="workshop-screen" class="screen-overlay side-overlay hidden" aria-label="Customization Workshop">
+    <div class="panel-topbar">
+      <button id="btn-workshop-back" class="btn-back" type="button">← GARAGE</button>
+      <h2 id="workshop-title">CUSTOMIZE</h2>
+      <div class="stat-pill coin-pill"><span class="coin-icon">★</span><strong id="workshop-coins">0</strong></div>
+    </div>
+
+    <div class="workshop-layout">
+      <div class="workshop-stats glass-panel">
+        <div class="spec-bars" id="workshop-spec-bars"></div>
+        <div class="cam-bar" aria-label="Workshop camera controls">
+          <button type="button" class="cam-btn" data-cam-view="34">3/4</button>
+          <button type="button" class="cam-btn" data-cam-view="front">Front</button>
+          <button type="button" class="cam-btn" data-cam-view="side">Side</button>
+          <button type="button" class="cam-btn" data-cam-view="rear">Rear</button>
+          <button type="button" class="cam-btn" data-cam-view="zoom_in">+</button>
+          <button type="button" class="cam-btn" data-cam-view="zoom_out">−</button>
+        </div>
+        <div class="drag-hint compact">Drag to rotate · Scroll to zoom</div>
+      </div>
+
+      <div class="workshop-panel glass-panel">
+        <div class="tab-row" id="workshop-tabs">
+          <button type="button" class="tab-btn active" data-wtab="paint">Paint</button>
+          <button type="button" class="tab-btn" data-wtab="decals">Decals</button>
+          <button type="button" class="tab-btn" data-wtab="wheels">Wheels</button>
+          <button type="button" class="tab-btn" data-wtab="body">Body &amp; Aero</button>
+          <button type="button" class="tab-btn" data-wtab="upgrades">Upgrades</button>
+        </div>
+        <div class="workshop-body" id="workshop-body"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== WORLD MAPS (Live 3D Preview) ======================== -->
+  <section id="maps-screen" class="screen-overlay side-overlay hidden" aria-label="World Maps">
+    <div class="panel-topbar">
+      <button id="btn-maps-back" class="btn-back" type="button">← MENU</button>
+      <h2>WORLD MAPS</h2>
+      <div class="stat-pill coin-pill"><span class="coin-icon">★</span><strong id="maps-coins">0</strong></div>
+    </div>
+
+    <div class="maps-layout">
+      <div class="map-selected-card glass-panel">
+        <span class="tier-pill" id="map-time-badge">Golden Sunset</span>
+        <h3 id="map-selected-name">India</h3>
+        <p id="map-selected-sub">Mumbai Coastal &amp; Delhi Expressway</p>
+        <div class="garage-actions">
+          <button id="btn-map-action" class="btn-primary" type="button">SELECTED</button>
+          <button id="btn-map-drive" class="btn-secondary" type="button">DRIVE NOW</button>
+        </div>
+      </div>
+      <div class="maps-strip glass-panel" id="maps-list"></div>
+    </div>
+  </section>
+
+  <!-- ======================== ENDLESS HIGHWAY HUD ======================== -->
+  <section id="hud-overlay" class="hud-overlay hidden" aria-label="Highway HUD">
+    <div class="hud-top">
+      <div class="hud-left-cluster">
+        <div class="hud-card"><span class="hud-label">SCORE</span><strong id="hud-score">0</strong></div>
+        <div class="hud-card"><span class="hud-label">DIST</span><strong id="hud-distance">0.00 km</strong></div>
+      </div>
+
+      <div id="hud-toast" class="hud-toast" aria-live="polite"></div>
+
+      <div class="hud-right-cluster">
+        <div class="hud-card coin-card"><span class="coin-icon">★</span><strong id="hud-coins">0</strong></div>
+        <button id="btn-hud-mute" class="icon-btn" type="button" aria-label="Mute audio"></button>
+        <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="controls-left">
+        <button id="btn-left" class="drive-btn steer-btn" type="button" aria-label="Steer left">‹</button>
+        <button id="btn-right" class="drive-btn steer-btn" type="button" aria-label="Steer right">›</button>
+      </div>
+
+      <div class="center-gauges">
+        <div class="nitro-bar-wrap"><span class="nitro-lbl">N2O</span><div class="nitro-track"><i id="hud-nitro-fill"></i></div></div>
+        <div class="speedometer">
+          <svg viewBox="0 0 110 100" class="speed-svg">
+            <path d="M 20 80 A 44 44 0 1 1 90 80" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="8" stroke-linecap="round" />
+            <path id="hud-speed-arc" d="M 20 80 A 44 44 0 1 1 90 80" fill="none" stroke="#3ee6b8" stroke-width="8" stroke-linecap="round" />
+          </svg>
+          <div class="speed-readout">
+            <strong id="hud-speed-value">94</strong>
+            <span>KM/H</span>
+            <em id="hud-gear">G2</em>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-right">
+        <button id="btn-nitro" class="drive-btn nitro-btn" type="button" aria-label="Nitro">N2O</button>
+        <button id="btn-brake" class="drive-btn pedal-btn brake-btn" type="button" aria-label="Brake">BRAKE</button>
+        <button id="btn-accel" class="drive-btn pedal-btn accel-btn" type="button" aria-label="Accelerate">GAS</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== DRAG RACING HUD ======================== -->
+  <section id="drag-hud" class="hud-overlay hidden" aria-label="Drag Racing HUD">
+    <div class="hud-top">
+      <div class="hud-card"><span class="hud-label">TIME</span><strong id="drag-time">0.00s</strong></div>
+      <div class="drag-progress-bars">
+        <div class="prog-row"><span>YOU</span><div class="prog-track"><i id="drag-p-bar" class="p-bar"></i></div></div>
+        <div class="prog-row"><span>RIVAL</span><div class="prog-track"><i id="drag-ai-bar" class="ai-bar"></i></div></div>
+      </div>
+      <div class="hud-right-cluster">
+        <div class="hud-card"><span class="hud-label">SPEED</span><strong id="drag-speed">0</strong></div>
+        <button id="btn-drag-pause" class="icon-btn" type="button" aria-label="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <div class="drag-center-banner">
+      <div id="drag-countdown" class="countdown-text"></div>
+      <div id="drag-shift-flash" class="shift-flash"></div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="controls-left">
+        <button id="btn-drag-down" class="drive-btn shift-btn" type="button">− GEAR</button>
+        <button id="btn-drag-up" class="drive-btn shift-btn shift-up-btn" type="button">+ SHIFT</button>
+      </div>
+
+      <div class="rpm-panel glass-panel">
+        <div class="rpm-meta"><strong id="drag-gear">G1</strong><span>RPM</span></div>
+        <div class="rpm-track">
+          <div class="rpm-sweet"></div>
+          <i id="drag-rpm-fill"></i>
+        </div>
+        <div class="nitro-bar-wrap wide"><span class="nitro-lbl">N2O</span><div class="nitro-track"><i id="drag-nitro-fill"></i></div></div>
+      </div>
+
+      <div class="controls-right">
+        <button id="btn-drag-nitro" class="drive-btn nitro-btn" type="button">N2O</button>
+        <button id="btn-drag-gas" class="drive-btn pedal-btn accel-btn" type="button">GAS</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== FRIENDS & MULTIPLAYER (2P PRIVATE DRAG ROOM) ======================== -->
+  <section id="mp-modal" class="screen-overlay modal-backdrop hidden" aria-label="Friends and Multiplayer">
+    <div class="modal-card wide-modal">
+      <div class="mp-header">
+        <h2 class="modal-title">FRIENDS &amp; MULTIPLAYER</h2>
+        <span id="mp-status-pill" class="mp-status offline">OFFLINE · NOT CONFIGURED</span>
+      </div>
+      <div id="mp-error-bar" class="mp-error hidden" role="alert"></div>
+      <div id="mp-body" class="mp-body"></div>
+      <div class="modal-actions">
+        <button id="btn-mp-close" class="btn-ghost" type="button">BACK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== MODALS ======================== -->
+
+  <!-- Drag Setup Modal -->
+  <section id="drag-setup-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">DRAG RACING</h2>
+      <p class="modal-subtitle">Line up, launch on GREEN, hit Perfect Shifts!</p>
+      <div class="setting-group">
+        <span class="setting-label">DISTANCE</span>
+        <div class="segmented two">
+          <button type="button" class="seg-btn active" data-drag-dist="quarter">1/4 MILE</button>
+          <button type="button" class="seg-btn" data-drag-dist="half">1/2 MILE</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">DIFFICULTY</span>
+        <div class="segmented four">
+          <button type="button" class="seg-btn" data-drag-diff="easy">EASY</button>
+          <button type="button" class="seg-btn active" data-drag-diff="medium">MED</button>
+          <button type="button" class="seg-btn" data-drag-diff="hard">HARD</button>
+          <button type="button" class="seg-btn" data-drag-diff="pro">PRO</button>
+        </div>
+      </div>
+      <div class="setting-group"><small class="setting-note">PC: W/Up Gas · E/+ Shift Up · Q Downshift · N Nitro</small></div>
+      <div class="modal-actions">
+        <button id="btn-drag-start" class="btn-primary" type="button">START RACE</button>
+        <button id="btn-drag-cancel" class="btn-ghost" type="button">BACK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Career Mode Modal -->
+  <section id="career-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card wide-modal">
+      <h2 class="modal-title">CAREER MODE</h2>
+      <p class="modal-subtitle">Complete events worldwide to earn huge coin &amp; XP rewards!</p>
+      <div class="career-list" id="career-event-list"></div>
+      <div class="modal-actions">
+        <button id="btn-career-close" class="btn-ghost" type="button">BACK</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Daily Rewards & Missions Modal -->
+  <section id="rewards-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card wide-modal">
+      <h2 class="modal-title">DAILY REWARDS &amp; MISSIONS</h2>
+      <div class="setting-group">
+        <span class="setting-label">LOGIN STREAK</span>
+        <div class="daily-grid" id="daily-login-grid"></div>
+        <button id="btn-claim-daily" class="btn-primary full-w" type="button">CLAIM TODAY'S REWARD</button>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">DAILY MISSIONS</span>
+        <div class="mission-list" id="daily-mission-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-rewards-close" class="btn-ghost" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Profile & Achievements Modal -->
+  <section id="profile-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card wide-modal">
+      <h2 class="modal-title">PLAYER PROFILE</h2>
+      <div class="result-grid" id="profile-stats-grid"></div>
+      <div class="setting-group">
+        <span class="setting-label">ACHIEVEMENTS</span>
+        <div class="ach-list" id="profile-ach-list"></div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-profile-close" class="btn-ghost" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Purchase Confirmation Modal -->
+  <section id="confirm-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title" id="confirm-title">CONFIRM UNLOCK</h2>
+      <p class="modal-subtitle" id="confirm-message">Unlock this item?</p>
+      <div class="modal-actions">
+        <button id="btn-confirm-yes" class="btn-primary" type="button">BUY NOW</button>
+        <button id="btn-confirm-no" class="btn-ghost" type="button">CANCEL</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Pause Modal -->
+  <section id="pause-screen" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">PAUSED</h2>
+      <div class="modal-actions">
+        <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
+        <button id="btn-pause-restart" class="btn-secondary" type="button">RESTART</button>
+        <button id="btn-pause-settings" class="btn-secondary" type="button">SETTINGS</button>
+        <button id="btn-pause-menu" class="btn-ghost" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Unified Results / Game Over Modal -->
+  <section id="gameover-screen" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card">
+      <div id="go-new-best" class="new-best-badge hidden">★ NEW BEST!</div>
+      <h2 class="modal-title crash-title" id="go-title">GAME OVER</h2>
+      <p class="modal-subtitle" id="go-subtitle"></p>
+      <div class="result-grid" id="go-stats-grid"></div>
+      <div class="modal-actions">
+        <button id="btn-play-again" class="btn-primary" type="button">PLAY AGAIN</button>
+        <button id="btn-go-menu" class="btn-secondary" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings Modal -->
+  <section id="settings-modal" class="screen-overlay modal-backdrop hidden">
+    <div class="modal-card">
+      <h2 class="modal-title">SETTINGS</h2>
+      <div class="setting-group">
+        <span class="setting-label">GRAPHICS QUALITY</span>
+        <div class="segmented">
+          <button type="button" data-graphics="low" class="seg-btn">LOW</button>
+          <button type="button" data-graphics="medium" class="seg-btn">MEDIUM</button>
+          <button type="button" data-graphics="high" class="seg-btn">HIGH</button>
+        </div>
+        <small class="setting-note">Optimizes resolution, shadows, reflections &amp; traffic density for Android.</small>
+      </div>
+      <div class="setting-group">
+        <div class="slider-row"><label for="slider-master">Master Volume</label><span id="val-master">85%</span></div>
+        <input id="slider-master" type="range" min="0" max="100" value="85" />
+      </div>
+      <div class="setting-group">
+        <div class="slider-row"><label for="slider-sfx">Engine &amp; SFX</label><span id="val-sfx">90%</span></div>
+        <input id="slider-sfx" type="range" min="0" max="100" value="90" />
+      </div>
+      <div class="setting-group">
+        <div class="slider-row"><label for="slider-music">Music Volume</label><span id="val-music">42%</span></div>
+        <input id="slider-music" type="range" min="0" max="100" value="42" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-settings-mute" class="btn-secondary" type="button">Sound: ON</button>
+        <button id="btn-settings-close" class="btn-primary" type="button">DONE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Global Notification Toast -->
+  <div id="global-toast" class="global-toast"></div>
+
+  <!-- WebGL Error Fallback -->
+  <div id="error-banner" class="hidden" role="alert">
+    <strong>Unable to start 3D engine</strong>
+    <p id="error-message">Please open this page through a local web server in Chrome or another WebGL-enabled browser.</p>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
