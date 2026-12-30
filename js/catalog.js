@@ -2,8 +2,9 @@
 // catalog.js — Complete Vehicle Collection (19 Cars), Customization Options,
 //              Upgrade Specs, 8 Real-World-Inspired Maps, Career Events,
 //              Daily Missions, Daily Rewards & Achievements.
-// NOTE: Vehicle and location 3D models are original, unofficial inspired
-//       approximations created procedurally in Three.js.
+// NOTE: All 19 playable vehicles and 8 environments are original fictional
+//       procedural 3D creations by Retro Games. Internal vehicle IDs are
+//       preserved solely for backward compatibility with existing saved games.
 // ============================================================================
 
 export const CAR_TIERS = [
@@ -16,122 +17,122 @@ export const CAR_TIERS = [
 export const CAR_CATALOG = [
   // ================= STARTER CARS (Free – 2,000) =================
   {
-    id: 'suzuki_swift', brand: 'Suzuki', model: 'Swift', tier: 'starter', price: 0,
-    archetype: 'hatch', sound: 'i4', defaultColor: '#e53935',
+    id: 'suzuki_swift', brand: 'Komo', model: 'Zip', tier: 'starter', price: 0,
+    archetype: 'hatch', design: 'hatch_twin', sound: 'i4', defaultColor: '#e53935',
     dims: { len: 3.92, wid: 1.76, h: 1.48, hood: 0.72, noseY: 0.56, roofZ: 0.34, wing: 'none', exhausts: 1 },
     stats: { topSpeedKmh: 182, accel: 52, handling: 68, braking: 60, gears: 5, weight: 980 },
   },
   {
-    id: 'vw_golf_gti', brand: 'Volkswagen', model: 'Golf GTI', tier: 'starter', price: 900,
-    archetype: 'hatch', sound: 'i4', defaultColor: '#1f6feb',
+    id: 'vw_golf_gti', brand: 'Bramwell', model: 'H4', tier: 'starter', price: 900,
+    archetype: 'hatch', design: 'hatch_split', sound: 'i4', defaultColor: '#1f6feb',
     dims: { len: 4.18, wid: 1.82, h: 1.45, hood: 0.76, noseY: 0.55, roofZ: 0.32, wing: 'lip', exhausts: 2 },
     stats: { topSpeedKmh: 214, accel: 62, handling: 72, braking: 68, gears: 6, weight: 1380 },
   },
   {
-    id: 'honda_civic_typer', brand: 'Honda', model: 'Civic Type R', tier: 'starter', price: 1400,
-    archetype: 'coupe', sound: 'i4', defaultColor: '#f5f6f8',
+    id: 'honda_civic_typer', brand: 'Takanori', model: 'Kaze', tier: 'starter', price: 1400,
+    archetype: 'coupe', design: 'coupe_hex', sound: 'i4', defaultColor: '#f5f6f8',
     dims: { len: 4.46, wid: 1.88, h: 1.40, hood: 0.80, noseY: 0.52, roofZ: 0.22, wing: 'gt_wing', exhausts: 3 },
     stats: { topSpeedKmh: 238, accel: 69, handling: 78, braking: 74, gears: 6, weight: 1420 },
   },
   {
-    id: 'toyota_supra', brand: 'Toyota', model: 'Supra', tier: 'starter', price: 2000,
-    archetype: 'gt', sound: 'v6', defaultColor: '#ff7a18',
+    id: 'toyota_supra', brand: 'Haruka', model: 'Flare', tier: 'starter', price: 2000,
+    archetype: 'gt', design: 'gt_bar', sound: 'v6', defaultColor: '#ff7a18',
     dims: { len: 4.38, wid: 1.90, h: 1.29, hood: 0.86, noseY: 0.46, roofZ: 0.28, wing: 'lip', exhausts: 2 },
     stats: { topSpeedKmh: 256, accel: 74, handling: 76, braking: 75, gears: 7, weight: 1520 },
   },
 
   // ================= PREMIUM CARS (5,000 – 15,000) =================
   {
-    id: 'bmw_m4', brand: 'BMW', model: 'M4', tier: 'premium', price: 5500,
-    archetype: 'gt', sound: 'v6', defaultColor: '#1b4f9c',
+    id: 'bmw_m4', brand: 'Nordmark', model: 'V6T', tier: 'premium', price: 5500,
+    archetype: 'gt', design: 'gt_slot', sound: 'v6', defaultColor: '#1b4f9c',
     dims: { len: 4.62, wid: 1.92, h: 1.38, hood: 0.88, noseY: 0.50, roofZ: 0.14, wing: 'lip', exhausts: 4 },
     stats: { topSpeedKmh: 274, accel: 79, handling: 82, braking: 80, gears: 7, weight: 1700 },
   },
   {
-    id: 'mercedes_amg_gt', brand: 'Mercedes-AMG', model: 'GT', tier: 'premium', price: 7500,
-    archetype: 'gt', sound: 'v8', defaultColor: '#adb5bd',
+    id: 'mercedes_amg_gt', brand: 'Alpenhaus', model: 'KR-8', tier: 'premium', price: 7500,
+    archetype: 'gt', design: 'gt_louver', sound: 'v8', defaultColor: '#adb5bd',
     dims: { len: 4.54, wid: 1.98, h: 1.28, hood: 0.94, noseY: 0.44, roofZ: 0.36, wing: 'street', exhausts: 4 },
     stats: { topSpeedKmh: 286, accel: 82, handling: 83, braking: 83, gears: 7, weight: 1620 },
   },
   {
-    id: 'audi_r8', brand: 'Audi', model: 'R8', tier: 'premium', price: 9500,
-    archetype: 'midengine', sound: 'v10', defaultColor: '#d4af37',
+    id: 'audi_r8', brand: 'Solberg', model: 'M10', tier: 'premium', price: 9500,
+    archetype: 'midengine', design: 'mid_blade', sound: 'v10', defaultColor: '#d4af37',
     dims: { len: 4.44, wid: 1.98, h: 1.24, hood: 0.72, noseY: 0.42, roofZ: -0.08, wing: 'street', exhausts: 2 },
     stats: { topSpeedKmh: 302, accel: 86, handling: 87, braking: 85, gears: 7, weight: 1580 },
   },
   {
-    id: 'nissan_gtr', brand: 'Nissan', model: 'GT-R', tier: 'premium', price: 11500,
-    archetype: 'coupe', sound: 'v6', defaultColor: '#6c757d',
+    id: 'nissan_gtr', brand: 'Tatsumi', model: 'GX-9', tier: 'premium', price: 11500,
+    archetype: 'coupe', design: 'coupe_trap', sound: 'v6', defaultColor: '#6c757d',
     dims: { len: 4.66, wid: 1.94, h: 1.35, hood: 0.86, noseY: 0.50, roofZ: 0.16, wing: 'street', exhausts: 4 },
     stats: { topSpeedKmh: 312, accel: 89, handling: 84, braking: 84, gears: 6, weight: 1740 },
   },
   {
-    id: 'porsche_911_gt3rs', brand: 'Porsche', model: '911 GT3 RS', tier: 'premium', price: 14500,
-    archetype: 'midengine', sound: 'v6', defaultColor: '#2ec4b6',
+    id: 'porsche_911_gt3rs', brand: 'Valmont', model: 'R3', tier: 'premium', price: 14500,
+    archetype: 'midengine', design: 'mid_angular', sound: 'v6', defaultColor: '#2ec4b6',
     dims: { len: 4.56, wid: 1.96, h: 1.27, hood: 0.78, noseY: 0.43, roofZ: 0.08, wing: 'swan_neck', exhausts: 2 },
     stats: { topSpeedKmh: 318, accel: 88, handling: 94, braking: 93, gears: 7, weight: 1450 },
   },
 
   // ================= SUPERCARS (20,000 – 50,000) =================
   {
-    id: 'lamborghini_huracan', brand: 'Lamborghini', model: 'Huracan', tier: 'supercar', price: 22000,
-    archetype: 'wedge', sound: 'v10', defaultColor: '#72ef36',
+    id: 'lamborghini_huracan', brand: 'Raventor', model: 'V10', tier: 'supercar', price: 22000,
+    archetype: 'wedge', design: 'wedge_fang', sound: 'v10', defaultColor: '#72ef36',
     dims: { len: 4.52, wid: 2.02, h: 1.18, hood: 0.74, noseY: 0.38, roofZ: -0.10, wing: 'street', exhausts: 4 },
     stats: { topSpeedKmh: 328, accel: 91, handling: 90, braking: 89, gears: 7, weight: 1420 },
   },
   {
-    id: 'aston_martin_vantage', brand: 'Aston Martin', model: 'Vantage', tier: 'supercar', price: 26000,
-    archetype: 'gt', sound: 'v8', defaultColor: '#006a5b',
+    id: 'aston_martin_vantage', brand: 'Alderbrook', model: 'GT-V', tier: 'supercar', price: 26000,
+    archetype: 'gt', design: 'gt_wingbar', sound: 'v8', defaultColor: '#006a5b',
     dims: { len: 4.50, wid: 1.98, h: 1.26, hood: 0.90, noseY: 0.44, roofZ: 0.24, wing: 'lip', exhausts: 4 },
     stats: { topSpeedKmh: 322, accel: 89, handling: 91, braking: 90, gears: 8, weight: 1530 },
   },
   {
-    id: 'ferrari_488', brand: 'Ferrari', model: '488', tier: 'supercar', price: 34000,
-    archetype: 'midengine', sound: 'v8', defaultColor: '#d90429',
+    id: 'ferrari_488', brand: 'Corvina', model: 'Velo', tier: 'supercar', price: 34000,
+    archetype: 'midengine', design: 'mid_stepped', sound: 'v8', defaultColor: '#d90429',
     dims: { len: 4.56, wid: 2.00, h: 1.21, hood: 0.76, noseY: 0.40, roofZ: -0.06, wing: 'lip', exhausts: 2 },
     stats: { topSpeedKmh: 336, accel: 93, handling: 93, braking: 92, gears: 7, weight: 1475 },
   },
   {
-    id: 'mclaren_720s', brand: 'McLaren', model: '720S', tier: 'supercar', price: 42000,
-    archetype: 'hyper', sound: 'v8', defaultColor: '#ff6d00',
+    id: 'mclaren_720s', brand: 'Caelum', model: 'Aero-7', tier: 'supercar', price: 42000,
+    archetype: 'hyper', design: 'hyper_slit', sound: 'v8', defaultColor: '#ff6d00',
     dims: { len: 4.54, wid: 2.02, h: 1.20, hood: 0.74, noseY: 0.39, roofZ: -0.10, wing: 'lip', exhausts: 2 },
     stats: { topSpeedKmh: 346, accel: 95, handling: 95, braking: 94, gears: 7, weight: 1419 },
   },
   {
-    id: 'lamborghini_aventador', brand: 'Lamborghini', model: 'Aventador', tier: 'supercar', price: 50000,
-    archetype: 'wedge', sound: 'v12', defaultColor: '#ffd60a',
+    id: 'lamborghini_aventador', brand: 'Drakkar', model: 'V12', tier: 'supercar', price: 50000,
+    archetype: 'wedge', design: 'wedge_dorsal', sound: 'v12', defaultColor: '#ffd60a',
     dims: { len: 4.78, wid: 2.08, h: 1.15, hood: 0.72, noseY: 0.36, roofZ: -0.12, wing: 'gt_wing', exhausts: 4 },
     stats: { topSpeedKmh: 356, accel: 96, handling: 91, braking: 92, gears: 7, weight: 1550 },
   },
 
   // ================= HYPERCARS (75,000 – 150,000) =================
   {
-    id: 'mclaren_p1', brand: 'McLaren', model: 'P1', tier: 'hypercar', price: 78000,
-    archetype: 'hyper', sound: 'hybrid', defaultColor: '#ff9e00',
+    id: 'mclaren_p1', brand: 'Meridian', model: 'HY-1', tier: 'hypercar', price: 78000,
+    archetype: 'hyper', design: 'hyper_arch', sound: 'hybrid', defaultColor: '#ff9e00',
     dims: { len: 4.59, wid: 2.04, h: 1.19, hood: 0.74, noseY: 0.37, roofZ: -0.10, wing: 'swan_neck', exhausts: 1 },
     stats: { topSpeedKmh: 368, accel: 97, handling: 97, braking: 96, gears: 7, weight: 1450 },
   },
   {
-    id: 'pagani_huayra', brand: 'Pagani', model: 'Huayra', tier: 'hypercar', price: 95000,
-    archetype: 'hyper', sound: 'v12', defaultColor: '#b8c0cc',
+    id: 'pagani_huayra', brand: 'Zefira', model: 'C12', tier: 'hypercar', price: 95000,
+    archetype: 'hyper', design: 'hyper_strut', sound: 'v12', defaultColor: '#b8c0cc',
     dims: { len: 4.62, wid: 2.06, h: 1.17, hood: 0.76, noseY: 0.38, roofZ: -0.06, wing: 'street', exhausts: 4 },
     stats: { topSpeedKmh: 382, accel: 97, handling: 96, braking: 96, gears: 7, weight: 1350 },
   },
   {
-    id: 'bugatti_chiron', brand: 'Bugatti', model: 'Chiron', tier: 'hypercar', price: 118000,
-    archetype: 'hyper', sound: 'w16', defaultColor: '#0f4c81',
+    id: 'bugatti_chiron', brand: 'Kronos', model: 'W16', tier: 'hypercar', price: 118000,
+    archetype: 'hyper', design: 'hyper_trap', sound: 'w16', defaultColor: '#0f4c81',
     dims: { len: 4.58, wid: 2.10, h: 1.21, hood: 0.78, noseY: 0.42, roofZ: -0.04, wing: 'lip', exhausts: 4 },
     stats: { topSpeedKmh: 416, accel: 99, handling: 93, braking: 95, gears: 7, weight: 1995 },
   },
   {
-    id: 'koenigsegg_jesko', brand: 'Koenigsegg', model: 'Jesko', tier: 'hypercar', price: 135000,
-    archetype: 'hyper', sound: 'v8', defaultColor: '#f8f9fa',
+    id: 'koenigsegg_jesko', brand: 'Skadi', model: 'X-9', tier: 'hypercar', price: 135000,
+    archetype: 'hyper', design: 'hyper_canopy', sound: 'v8', defaultColor: '#f8f9fa',
     dims: { len: 4.68, wid: 2.08, h: 1.19, hood: 0.74, noseY: 0.37, roofZ: -0.10, wing: 'swan_neck', exhausts: 1 },
     stats: { topSpeedKmh: 432, accel: 100, handling: 98, braking: 98, gears: 8, weight: 1420 },
   },
   {
-    id: 'bugatti_bolide', brand: 'Bugatti', model: 'Bolide', tier: 'hypercar', price: 150000,
-    archetype: 'wedge', sound: 'w16', defaultColor: '#111827',
+    id: 'bugatti_bolide', brand: 'Oblivion', model: 'Proto-X', tier: 'hypercar', price: 150000,
+    archetype: 'wedge', design: 'wedge_lmp', sound: 'w16', defaultColor: '#111827',
     dims: { len: 4.76, wid: 2.10, h: 1.04, hood: 0.70, noseY: 0.34, roofZ: -0.14, wing: 'swan_neck', exhausts: 4 },
     stats: { topSpeedKmh: 446, accel: 100, handling: 100, braking: 100, gears: 7, weight: 1240 },
   },
@@ -425,7 +426,7 @@ export const CAREER_EVENTS = [
   { id: 'c5', title: 'Tokyo Midnight Dash', mode: 'drag',    mapId: 'tokyo',       distance: 'quarter', difficulty: 'hard',   rewardCoins: 3000, rewardXp: 420, desc: 'Win 1/4-mile drag race in Tokyo (Hard)' },
   { id: 'c6', title: 'Alpine Endurance',    mode: 'endless', mapId: 'switzerland', goalType: 'distance', goal: 2600, rewardCoins: 3800, rewardXp: 500, desc: 'Travel 2.6 km in Switzerland' },
   { id: 'c7', title: 'London Express Rush', mode: 'endless', mapId: 'london',      goalType: 'score',    goal: 3800, rewardCoins: 4600, rewardXp: 600, desc: 'Reach 3,800 score in London' },
-  { id: 'c8', title: 'Sunset Pro Showdown', mode: 'drag',    mapId: 'los_angeles', distance: 'half',    difficulty: 'pro',    rewardCoins: 6500, rewardXp: 800, desc: 'Beat the Pro AI in a 1/2-mile drag' },
+  { id: 'c8', title: 'Nitro Pro Showdown',  mode: 'drag',    mapId: 'los_angeles', distance: 'half',    difficulty: 'pro',    rewardCoins: 6500, rewardXp: 800, desc: 'Beat the Pro AI in a 1/2-mile drag' },
 ];
 
 export const DAILY_REWARDS = [300, 450, 600, 800, 1100, 1500, 2500];

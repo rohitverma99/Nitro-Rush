@@ -90,7 +90,9 @@ try {
   const code = room.code;
   assert(/^[A-Z]+[0-9]{4}$/.test(code), `Bad code format: ${code}`);
   assert(room.statusLabel === 'Waiting for Player', 'Initial status mismatch');
-  console.log(`[PASS] Room created with code ${code}`);
+  assert(room.env && Number.isFinite(room.env.epochMs) && Number.isFinite(room.env.weatherSeed), 'Missing server env anchor');
+  const originalEnv = { ...room.env };
+  console.log(`[PASS] Room created with code ${code} (env startHour=${room.env.startHour}, seed=${room.env.weatherSeed})`);
 
   // 4. Invalid room code
   const invP = waitEvent(c2, 'room_error');
@@ -111,7 +113,8 @@ try {
   const [j2, u1] = await Promise.all([p2jP, p1uP]);
   assert(j2.room.players.length === 2 && u1.room.players.length === 2, 'Room player count mismatch');
   assert(u1.room.players[1].username === 'Bravo' && j2.room.players[0].username === 'Alpha', 'Profile sync failed');
-  console.log('[PASS] Player 2 joined & real profiles synchronized');
+  assert(JSON.stringify(j2.room.env) === JSON.stringify(originalEnv) && JSON.stringify(u1.room.env) === JSON.stringify(originalEnv), 'Environment anchor mismatch between players!');
+  console.log('[PASS] Player 2 joined, profiles & server env synchronized identically');
 
   // 7. Room full (Player 3 blocked)
   const fullP = waitEvent(c3, 'room_error');
@@ -153,8 +156,9 @@ try {
   await rr;
   const recP = waitEvent(c2, 'room_joined');
   c2.emit('join_room', { code });
-  await recP;
-  console.log('[PASS] Player 2 disconnected & cleanly reconnected within grace window');
+  const recData = await recP;
+  assert(JSON.stringify(recData.room.env) === JSON.stringify(originalEnv), 'Reconnect accidentally reset room environment clock/weather!');
+  console.log('[PASS] Player 2 disconnected & reconnected with intact server env clock/weather');
 
   const ready2P = waitEvent(c1, 'room_update', (d) => d.room.statusLabel === 'Player Ready');
   c2.emit('set_ready', { ready: true });
@@ -168,8 +172,9 @@ try {
   c1.emit('start_race');
   const [cd1, cd2] = await Promise.all([cd1P, cd2P]);
   assert(cd1.startAt === cd2.startAt, 'Countdown startAt mismatch!');
+  assert(JSON.stringify(cd1.env) === JSON.stringify(originalEnv) && JSON.stringify(cd2.env) === JSON.stringify(originalEnv), 'Countdown env mismatch!');
   await Promise.all([go1P, go2P]);
-  console.log('[PASS] Synchronized countdown & simultaneous race_go verified');
+  console.log('[PASS] Synchronized countdown, identical env & simultaneous race_go verified');
 
   // 12. Live telemetry sync & anti-cheat early-finish rejection
   const teleP = waitEvent(c2, 'opponent_state');

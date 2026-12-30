@@ -78,7 +78,35 @@ function createStreetlight(side, sharedMats, glowTex) {
   pool.position.set(fixtureX + side * 0.5, 0.025, 0);
   g.add(pool);
 
-  return { group: g, pool, halo };
+  // Lightweight volumetric illumination cone (narrower, zero neighbor overlap, fades off in sunrise/day!)
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 7.6, 16, 1, true), sharedMats.lampCone);
+  cone.position.set(fixtureX + side * 0.1, 4.10, 0);
+  g.add(cone);
+
+  return { group: g, pool, halo, cone };
+}
+
+// Original fictional roadside billboard textures (zero real-world brands!)
+function makeBillboardTexture(title, tagline, accentHex = '#ff6d00') {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 192;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0d1018';
+  ctx.fillRect(0, 0, 512, 192);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 176);
+  ctx.fillStyle = accentHex;
+  ctx.font = 'italic 900 62px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 256, 76);
+  ctx.fillStyle = '#f3f4f8';
+  ctx.font = '700 28px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(tagline, 256, 136);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }
 
 function makeDynamicSignTexture(line1, line2, bgHex = '#0f6a45', accentHex = '#ffd666') {
@@ -235,11 +263,12 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
   const sharedMats = {
     asphalt: new THREE.MeshStandardMaterial({
       map: textures.asphalt.map,
+      normalMap: textures.asphalt.normalMap || null,
+      normalScale: new THREE.Vector2(0.42, 0.42),
       roughnessMap: textures.asphalt.roughnessMap,
-      bumpMap: textures.asphalt.bumpMap,
-      bumpScale: 0.06,
+      // Note: Do NOT combine bumpMap + normalMap on r188 (causes double/dark normal artifacts!)
       roughness: 0.84,
-      metalness: 0.16,
+      metalness: 0.14,
     }),
     curb: new THREE.MeshStandardMaterial({ map: textures.curb, roughness: 0.78, metalness: 0.06 }),
     guardrail: new THREE.MeshStandardMaterial({ map: textures.guardrail, metalness: 0.84, roughness: 0.32 }),
@@ -252,9 +281,50 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
     pineLeaf: new THREE.MeshStandardMaterial({ color: 0x20472c, roughness: 0.84 }),
     broadLeaf: new THREE.MeshStandardMaterial({ color: 0x2e5e32, roughness: 0.82 }),
     palmLeaf: new THREE.MeshStandardMaterial({ color: 0x3b6e30, roughness: 0.78 }),
+    bushLeaf: new THREE.MeshStandardMaterial({ color: 0x335d2c, roughness: 0.86 }),
+    rockMat: new THREE.MeshStandardMaterial({ color: 0x6b6a68, roughness: 0.92, metalness: 0.04 }),
     spireMat: new THREE.MeshStandardMaterial({ color: 0x9abde0, metalness: 0.88, roughness: 0.2 }),
     reflectorOrange: new THREE.MeshStandardMaterial({ color: 0xff8533, emissive: 0xff621a, emissiveIntensity: 0.95 }),
     lampBulb: new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xffc873, emissiveIntensity: 2.6 }),
+    lampCone: new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      fog: false,
+      uniforms: {
+        uColor: { value: new THREE.Color(0xffcf80) },
+        uOpacity: { value: 0.08 },
+      },
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mv.xyz;
+          vNormalV = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor;
+        uniform float uOpacity;
+        varying vec2 vUv;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          // Soft vertical falloff from lamp apex (vUv.y=1) down to road (vUv.y=0)
+          float vert = smoothstep(0.06, 0.72, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
+          // Smooth edge fade so cone side silhouettes NEVER show hard triangle lines!
+          float edge = pow(abs(dot(normalize(vNormalV), normalize(vViewPos))), 3.2);
+          float alpha = vert * edge * uOpacity;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(uColor, alpha);
+        }
+      `,
+    }),
     lightPool: new THREE.MeshBasicMaterial({
       map: textures.glow,
       color: 0xffbe6b,
@@ -264,6 +334,21 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
       blending: THREE.AdditiveBlending,
     }),
   };
+
+  // Original fictional roadside billboard materials (zero real-world brands!)
+  const billboardTextures = [
+    makeBillboardTexture('NITRO RUSH', 'NEXT-GEN RACING', '#ff6d00'),
+    makeBillboardTexture('KOMO TECH', 'ELECTRIC MOBILITY', '#38d9ff'),
+    makeBillboardTexture('SKADI FUEL', 'CLEAN OCTANE 99', '#64ff7a'),
+    makeBillboardTexture('MERIDIAN', 'AERO DYNAMICS', '#ffd60a'),
+  ];
+  const billboardMats = billboardTextures.map((tex) => new THREE.MeshStandardMaterial({
+    map: tex,
+    emissive: 0xffffff,
+    emissiveMap: tex,
+    emissiveIntensity: 0.48,
+    roughness: 0.35,
+  }));
 
   const buildingMats = textures.buildings.map((f) => new THREE.MeshStandardMaterial({
     map: f.map,
@@ -289,12 +374,22 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
   const curbGeo = new THREE.BoxGeometry(0.45, 0.22, segLen);
   const railBeamGeo = new THREE.BoxGeometry(0.18, 0.42, segLen);
   const railPostGeo = new THREE.BoxGeometry(0.14, 0.92, 0.14);
+  const reflectorGeo = new THREE.BoxGeometry(0.08, 0.14, 0.22);
+  const bushGeo = new THREE.DodecahedronGeometry(0.65, 0);
+  const rockGeo = new THREE.DodecahedronGeometry(0.48, 0);
+  const utilPoleGeo = new THREE.CylinderGeometry(0.10, 0.14, 9.5, 6);
+  const instDummy = new THREE.Object3D();
 
   const chunks = [];
   const allLightPools = [];
   const allLampHalos = [];
+  const allLampCones = [];
   const optionalDecor = [];
+  const instancedDecor = [];
+  const roadSurfaces = [];
   const landmarkSlots = [];
+  let activeMapStyle = initialMap.style;
+  let scrollZ = 0;
 
   for (let i = 0; i < numSegs; i++) {
     const chunk = new THREE.Group();
@@ -303,17 +398,20 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
     const roadMesh = new THREE.Mesh(roadGeo, sharedMats.asphalt);
     roadMesh.receiveShadow = true;
     chunk.add(roadMesh);
+    roadSurfaces.push(roadMesh);
 
     for (const side of [-1, 1]) {
       const ground = new THREE.Mesh(terrainGeo, sharedMats.terrain);
       ground.position.set(side * (roadW / 2 + 55 - 0.1), -0.06, 0);
       ground.receiveShadow = true;
       chunk.add(ground);
+      roadSurfaces.push(ground);
 
       const berm = new THREE.Mesh(new THREE.BoxGeometry(22, 1.35, segLen), sharedMats.terrain);
       berm.position.set(side * (railX + 18), 0.18, 0);
       berm.rotation.z = side * 0.09;
       chunk.add(berm);
+      roadSurfaces.push(berm);
 
       const curb = new THREE.Mesh(curbGeo, sharedMats.curb);
       curb.position.set(side * CONFIG.ROAD.CURB_X, 0.11, 0);
@@ -326,13 +424,96 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
       rail.receiveShadow = true;
       chunk.add(rail);
 
-      for (let pz = -segLen / 2 + 4; pz < segLen / 2; pz += 8) {
-        const post = new THREE.Mesh(railPostGeo, sharedMats.darkMetal);
-        post.position.set(side * (railX + 0.16), 0.44, pz);
-        chunk.add(post);
-        const ref = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.22), sharedMats.reflectorOrange);
-        ref.position.set(side * (railX - 0.1), 0.72, pz);
-        chunk.add(ref);
+      // GPU-Instanced guardrail posts & orange reflectors (2 draw calls instead of 20 per chunk!)
+      const postCount = 5;
+      const postsIM = new THREE.InstancedMesh(railPostGeo, sharedMats.darkMetal, postCount);
+      const refsIM = new THREE.InstancedMesh(reflectorGeo, sharedMats.reflectorOrange, postCount);
+      let pi = 0;
+      for (let pz = -segLen / 2 + 4; pz < segLen / 2 && pi < postCount; pz += 8, pi++) {
+        instDummy.position.set(side * (railX + 0.16), 0.44, pz);
+        instDummy.rotation.set(0, 0, 0);
+        instDummy.scale.set(1, 1, 1);
+        instDummy.updateMatrix();
+        postsIM.setMatrixAt(pi, instDummy.matrix);
+
+        instDummy.position.set(side * (railX - 0.1), 0.72, pz);
+        instDummy.updateMatrix();
+        refsIM.setMatrixAt(pi, instDummy.matrix);
+      }
+      postsIM.instanceMatrix.needsUpdate = true;
+      refsIM.instanceMatrix.needsUpdate = true;
+      postsIM.computeBoundingBox();
+      postsIM.computeBoundingSphere();
+      refsIM.computeBoundingBox();
+      refsIM.computeBoundingSphere();
+      chunk.add(postsIM, refsIM);
+
+      // Seeded GPU-Instanced roadside bushes & rocks (richer depth at minimal draw calls!)
+      const bushCount = 6;
+      const rockCount = 4;
+      const bushIM = new THREE.InstancedMesh(bushGeo, sharedMats.bushLeaf, bushCount);
+      const rockIM = new THREE.InstancedMesh(rockGeo, sharedMats.rockMat, rockCount);
+      const colVar = new THREE.Color();
+      for (let b = 0; b < bushCount; b++) {
+        const s = 0.7 + ((i * 7 + b * 13) % 9) * 0.1;
+        instDummy.position.set(
+          side * (railX + 1.9 + ((i * 3 + b * 5) % 6) * 0.9),
+          s * 0.35,
+          -segLen / 2 + 3 + b * 6.4 + ((i + b) % 3) * 0.7
+        );
+        instDummy.rotation.set(0, (i * 1.1 + b * 2.3), 0);
+        instDummy.scale.set(s * 1.25, s * 0.78, s * 1.1);
+        instDummy.updateMatrix();
+        bushIM.setMatrixAt(b, instDummy.matrix);
+        colVar.setHSL(0.28 + ((i + b) % 4) * 0.015, 0.36, 0.24 + ((b * 3) % 5) * 0.025);
+        bushIM.setColorAt(b, colVar);
+      }
+      bushIM.instanceMatrix.needsUpdate = true;
+      if (bushIM.instanceColor) bushIM.instanceColor.needsUpdate = true;
+      bushIM.computeBoundingBox();
+      bushIM.computeBoundingSphere();
+      chunk.add(bushIM);
+      instancedDecor.push(bushIM);
+
+      for (let r = 0; r < rockCount; r++) {
+        const rs = 0.5 + ((i * 5 + r * 7) % 6) * 0.16;
+        instDummy.position.set(
+          side * (railX + 2.4 + ((i * 11 + r * 3) % 8) * 1.0),
+          rs * 0.25,
+          -segLen / 2 + 5 + r * 9.2
+        );
+        instDummy.rotation.set(r * 0.4, i + r * 1.7, r * 0.2);
+        instDummy.scale.set(rs * 1.3, rs * 0.72, rs * 1.05);
+        instDummy.updateMatrix();
+        rockIM.setMatrixAt(r, instDummy.matrix);
+      }
+      rockIM.instanceMatrix.needsUpdate = true;
+      rockIM.computeBoundingBox();
+      rockIM.computeBoundingSphere();
+      chunk.add(rockIM);
+      instancedDecor.push(rockIM);
+
+      // Electricity utility pole outside guardrail (alternating chunks)
+      if (i % 2 === 0) {
+        const poleMesh = new THREE.Mesh(utilPoleGeo, sharedMats.darkMetal);
+        poleMesh.position.set(side * (railX + 9.2), 4.75, -segLen * 0.18);
+        chunk.add(poleMesh);
+        optionalDecor.push(poleMesh);
+      }
+
+      // Fictional roadside billboard (every 4th chunk, alternating sides)
+      if (i % 4 === (side > 0 ? 1 : 3)) {
+        const bbGroup = new THREE.Group();
+        const bbPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6.2, 6), sharedMats.steelPole);
+        bbPost.position.y = 3.1;
+        bbGroup.add(bbPost);
+        const bbBoard = new THREE.Mesh(new THREE.BoxGeometry(6.8, 2.55, 0.22), billboardMats[i % billboardMats.length]);
+        bbBoard.position.y = 6.9;
+        bbBoard.rotation.y = side * -0.28;
+        bbGroup.add(bbBoard);
+        bbGroup.position.set(side * (railX + 7.4), 0, 8);
+        chunk.add(bbGroup);
+        optionalDecor.push(bbGroup);
       }
 
       const lamp = createStreetlight(side, sharedMats, textures.glow);
@@ -340,6 +521,7 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
       chunk.add(lamp.group);
       allLightPools.push(lamp.pool);
       allLampHalos.push(lamp.halo);
+      allLampCones.push(lamp.cone);
 
       const treePositions = [
         { x: side * (railX + 3.4 + ((i * 3) % 3) * 0.9), z: -13, kind: (i + (side > 0 ? 1 : 0)) % 3 === 0 ? 'palm' : 'pine', s: 1.05 },
@@ -388,6 +570,7 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
   }
 
   function applyMap(mapDef) {
+    activeMapStyle = mapDef.style;
     const t = mapDef.theme;
     sharedMats.terrain.color.setHex(
       mapDef.style === 'alpine' ? 0xf2f7fc :
@@ -413,7 +596,7 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
     while (dynamicSignTextures.length > 0) dynamicSignTextures.pop().dispose();
     const bg = mapDef.style === 'tokyo_neon' ? '#1c2b66' : mapDef.style === 'classic_uk' ? '#0e4c80' : '#0f6a45';
     for (let s = 0; s < signMats.length; s++) {
-      const pair = (t.signs && t.signs[s]) || ['SUNSET HWY ↑', 'CITY CENTER'];
+      const pair = (t.signs && t.signs[s]) || ['NITRO RUSH ↑', 'CITY CENTER'];
       const tex = makeDynamicSignTexture(pair[0], pair[1], bg);
       dynamicSignTextures.push(tex);
       signMats[s].map = tex;
@@ -433,12 +616,62 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
     }
   }
 
+  let presetVolumetric = Boolean(initialPreset.volumetric);
   function applyPreset(preset) {
+    presetVolumetric = Boolean(preset.volumetric);
     for (const p of allLightPools) p.visible = preset.lightPools;
+    const coneOp = sharedMats.lampCone.uniforms?.uOpacity?.value || 0;
+    for (const c of allLampCones) c.visible = presetVolumetric && coneOp > 0.004;
     const showAll = preset.decorDensity >= 0.7;
+    const showInst = preset.decorDensity >= 0.65;
     optionalDecor.forEach((obj, idx) => {
       obj.visible = showAll ? true : idx % 2 === 0;
     });
+    for (const im of instancedDecor) im.visible = showInst;
+  }
+
+  function applyEnvironment(envState, weatherQuality = 'medium') {
+    const wet = envState.wetness || 0;
+    const allowReflections = weatherQuality !== 'low';
+    // Keep safe roughness floor >= 0.30 & metalness <= 0.42 so wet asphalt never turns mirror-black!
+    sharedMats.asphalt.roughness = allowReflections ? Math.max(0.30, 0.84 - wet * 0.52) : (0.84 - wet * 0.18);
+    sharedMats.asphalt.metalness = allowReflections ? Math.min(0.42, 0.14 + wet * 0.28) : (0.14 + wet * 0.08);
+    if (sharedMats.asphalt.normalScale) {
+      const ns = Math.max(0.20, 0.44 - wet * 0.20);
+      sharedMats.asphalt.normalScale.set(ns, ns);
+    }
+
+    const lampOn = envState.streetlights || 0;
+    sharedMats.lampBulb.emissiveIntensity = 0.18 + lampOn * 1.95;
+    sharedMats.lightPool.opacity = lampOn * lampOn * 0.16;
+    // Volumetric streetlight cones fade completely off during sunrise/daytime to prevent overlap & glare
+    const coneFade = Math.max(0, (lampOn - 0.38) / 0.62);
+    const coneOp = coneFade * coneFade * (0.055 + (envState.fogDensity || 0) * 0.045);
+    if (sharedMats.lampCone.uniforms) {
+      sharedMats.lampCone.uniforms.uOpacity.value = coneOp;
+      sharedMats.lampCone.uniforms.uColor.value.setHex(envState.isNight ? 0xffcf80 : 0xffe4b8);
+    }
+    const showCones = presetVolumetric && coneOp > 0.004;
+    for (const c of allLampCones) c.visible = showCones;
+    const haloFade = Math.max(0, (lampOn - 0.25) / 0.75);
+    for (const h of allLampHalos) {
+      h.material.opacity = haloFade * 0.50;
+      h.visible = haloFade > 0.02;
+    }
+
+    const bGlow = envState.buildingGlow || 0;
+    for (const bm of buildingMats) {
+      bm.emissiveIntensity = 0.08 + bGlow * 0.72;
+    }
+  }
+
+  function isCameraInTunnel(camZ = 0) {
+    if (activeMapStyle !== 'alpine') return false;
+    for (const slot of landmarkSlots) {
+      const wz = slot.parent ? slot.parent.position.z : 9999;
+      if (Math.abs(wz - camZ) < 12.5) return true;
+    }
+    return false;
   }
 
   applyMap(initialMap);
@@ -449,7 +682,15 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
     setVisible(v) {
       root.visible = v;
     },
+    getScrollZ() {
+      return scrollZ;
+    },
+    getRoadSurfaces() {
+      return roadSurfaces;
+    },
+    isCameraInTunnel,
     update(distanceDelta) {
+      scrollZ += distanceDelta;
       const totalSpan = numSegs * segLen;
       for (const chunk of chunks) {
         chunk.position.z += distanceDelta;
@@ -459,11 +700,13 @@ export function createHighwayWorld(scene, textures, initialPreset, initialMap = 
       }
     },
     reset() {
+      scrollZ = 0;
       for (let i = 0; i < numSegs; i++) {
         chunks[i].position.z = CONFIG.ROAD.RECYCLE_Z - segLen * 0.5 - i * segLen;
       }
     },
     applyMap,
+    applyEnvironment,
     applyPreset,
   };
 }

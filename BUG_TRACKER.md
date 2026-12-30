@@ -1,4 +1,4 @@
-# BUG TRACKER — Sunset Highway 3D (Updated Post-Updates 1–4)
+# BUG TRACKER — Nitro Rush 3D (Updated Post-Updates 1–4)
 
 | Bug ID | Severity | Area | Summary | Status | Verified |
 | :--- | :--- | :--- | :--- | :--- | :--- |

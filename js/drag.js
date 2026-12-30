@@ -440,9 +440,24 @@ export function createDragMode(scene, textures) {
       };
     },
 
+    applyEnvironment(envState, weatherQuality = 'medium') {
+      const wet = envState.wetness || 0;
+      const allowReflections = weatherQuality !== 'low';
+      stripAsphaltMat.roughness = allowReflections ? (0.68 - wet * 0.44) : (0.68 - wet * 0.14);
+      stripAsphaltMat.metalness = allowReflections ? (0.18 + wet * 0.40) : (0.18 + wet * 0.08);
+      if (aiCar && aiCar.setHeadlightsPower) {
+        aiCar.setHeadlightsPower(envState.headlights || 0);
+        aiCar.setBeamsVisible((envState.headlights || 0) > 0.35);
+      }
+    },
+
     cleanup() {
       clearAiCar();
       phase = 'idle';
+      setTreeLit(-1);
+      shiftFlash = '';
+      shiftFlashTimer = 0;
+      launchBoostTimer = 0;
     },
   };
 }

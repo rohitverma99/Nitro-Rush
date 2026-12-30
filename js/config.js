@@ -81,16 +81,51 @@ export const CONFIG = {
     COLLECT_DIST_Z: 2.65,
   },
 
-  // Graphics quality presets (tuned for smooth Android performance)
+  // Graphics quality presets (tuned for smooth Android performance across budget -> flagship)
   GRAPHICS: {
-    high: {
-      id: 'high',
-      label: 'High',
+    ultra: {
+      id: 'ultra',
+      label: 'Ultra',
+      renderScale: 1.0,
       pixelRatioCap: 2.0,
       shadows: true,
       shadowMapSize: 2048,
       anisotropy: 8,
       envReflections: true,
+      planarReflections: true,
+      reflectionSize: 512,
+      reflectionInterval: 1,
+      bloom: 2,
+      volumetric: true,
+      postProcess: true,
+      antialias: true,
+      lightPools: true,
+      headlightBeams: true,
+      windStreaks: true,
+      decorDensity: 1.0,
+      fogNear: 82,
+      fogFar: 345,
+      maxTraffic: 13,
+      exposure: 1.06,
+      fpsLimit: 60,
+      targetFps: 60,
+    },
+    high: {
+      id: 'high',
+      label: 'High',
+      renderScale: 1.0,
+      pixelRatioCap: 2.0,
+      shadows: true,
+      shadowMapSize: 2048,
+      anisotropy: 8,
+      envReflections: true,
+      planarReflections: true,
+      reflectionSize: 384,
+      reflectionInterval: 2,
+      bloom: 2,
+      volumetric: true,
+      postProcess: true,
+      antialias: true,
       lightPools: true,
       headlightBeams: true,
       windStreaks: true,
@@ -99,15 +134,25 @@ export const CONFIG = {
       fogFar: 325,
       maxTraffic: 13,
       exposure: 1.06,
+      fpsLimit: 60,
+      targetFps: 60,
     },
     medium: {
       id: 'medium',
       label: 'Medium',
+      renderScale: 0.85,
       pixelRatioCap: 1.5,
       shadows: true,
       shadowMapSize: 1024,
       anisotropy: 4,
       envReflections: true,
+      planarReflections: true,
+      reflectionSize: 256,
+      reflectionInterval: 3,
+      bloom: 1,
+      volumetric: true,
+      postProcess: true,
+      antialias: true,
       lightPools: true,
       headlightBeams: true,
       windStreaks: true,
@@ -116,15 +161,25 @@ export const CONFIG = {
       fogFar: 295,
       maxTraffic: 10,
       exposure: 1.06,
+      fpsLimit: 45,
+      targetFps: 45,
     },
     low: {
       id: 'low',
       label: 'Low',
+      renderScale: 0.72,
       pixelRatioCap: 1.0,
       shadows: false,
       shadowMapSize: 512,
       anisotropy: 1,
       envReflections: false,
+      planarReflections: false,
+      reflectionSize: 128,
+      reflectionInterval: 4,
+      bloom: 0,
+      volumetric: false,
+      postProcess: false,
+      antialias: false,
       lightPools: false,
       headlightBeams: false,
       windStreaks: false,
@@ -133,6 +188,8 @@ export const CONFIG = {
       fogFar: 255,
       maxTraffic: 7,
       exposure: 1.08,
+      fpsLimit: 30,
+      targetFps: 30,
     },
   },
 
@@ -159,23 +216,84 @@ export const CONFIG = {
   },
 };
 
+export const DEFAULT_GFX_OPTIONS = {
+  renderScale: 'auto',   // 'auto' | 0.7 | 0.85 | 1.0
+  shadows: 'auto',       // 'auto' | 'off' | 'low' | 'medium' | 'high'
+  reflections: 'auto',   // 'auto' | 'off' | 'env' | 'planar'
+  bloom: 'auto',         // 'auto' | 'off' | 'low' | 'high'
+  volumetric: 'auto',    // 'auto' | 'off' | 'on'
+  envDetail: 'auto',     // 'auto' | 'low' | 'medium' | 'high'
+  antialias: 'auto',     // 'auto' | 'off' | 'on'
+  fpsLimit: 'auto',      // 'auto' | 30 | 45 | 60
+};
+
 export const DEFAULT_SETTINGS = {
-  graphics: 'medium',
+  graphics: 'auto', // 'auto' | 'low' | 'medium' | 'high' | 'ultra'
   masterVolume: 0.85,
   sfxVolume: 0.9,
   musicVolume: 0.42,
   muted: false,
+  dynamicDayNight: true,
+  dynamicWeather: true,
+  weatherQuality: 'medium',
+  gfxOptions: { ...DEFAULT_GFX_OPTIONS },
 };
 
 /**
  * Picks a smart initial graphics preset based on device memory/screen heuristics.
+ * Ultra is unlocked only on sufficiently capable devices.
  */
 export function detectRecommendedGraphics() {
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const mem = navigator.deviceMemory || 4;
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+  const mem = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
+  const cores = (typeof navigator !== 'undefined' && navigator.hardwareConcurrency) || 4;
   if (isMobile && mem <= 3) return 'low';
-  if (isMobile) return 'medium';
-  return 'high';
+  if (isMobile && mem <= 6) return 'medium';
+  if (!isMobile && mem >= 8 && cores >= 8) return 'high';
+  return isMobile ? 'high' : 'high';
+}
+
+/**
+ * Merges a base preset ('low'|'medium'|'high'|'ultra'|'auto') with granular manual overrides.
+ */
+export function resolveGraphicsConfig(settings = {}) {
+  const mode = settings.graphics === 'auto' ? detectRecommendedGraphics() : settings.graphics;
+  const base = CONFIG.GRAPHICS[mode] || CONFIG.GRAPHICS.medium;
+  const opts = settings.gfxOptions || {};
+  const resolved = { ...base, requestedMode: settings.graphics || 'auto' };
+
+  if (opts.renderScale !== undefined && opts.renderScale !== 'auto') {
+    resolved.renderScale = Math.max(0.65, Math.min(1.0, Number(opts.renderScale) || base.renderScale));
+  }
+  if (opts.shadows && opts.shadows !== 'auto') {
+    if (opts.shadows === 'off') { resolved.shadows = false; }
+    else if (opts.shadows === 'low') { resolved.shadows = true; resolved.shadowMapSize = 512; }
+    else if (opts.shadows === 'medium') { resolved.shadows = true; resolved.shadowMapSize = 1024; }
+    else if (opts.shadows === 'high') { resolved.shadows = true; resolved.shadowMapSize = 2048; }
+  }
+  if (opts.reflections && opts.reflections !== 'auto') {
+    if (opts.reflections === 'off') { resolved.envReflections = false; resolved.planarReflections = false; }
+    else if (opts.reflections === 'env') { resolved.envReflections = true; resolved.planarReflections = false; }
+    else if (opts.reflections === 'planar') { resolved.envReflections = true; resolved.planarReflections = true; }
+  }
+  if (opts.bloom && opts.bloom !== 'auto') {
+    resolved.bloom = opts.bloom === 'off' ? 0 : opts.bloom === 'low' ? 1 : 2;
+  }
+  if (opts.volumetric && opts.volumetric !== 'auto') {
+    resolved.volumetric = opts.volumetric === 'on';
+  }
+  if (opts.envDetail && opts.envDetail !== 'auto') {
+    resolved.decorDensity = opts.envDetail === 'low' ? 0.45 : opts.envDetail === 'medium' ? 0.72 : 1.0;
+  }
+  if (opts.antialias && opts.antialias !== 'auto') {
+    resolved.antialias = opts.antialias === 'on';
+  }
+  if (opts.fpsLimit && opts.fpsLimit !== 'auto') {
+    resolved.fpsLimit = [30, 45, 60].includes(Number(opts.fpsLimit)) ? Number(opts.fpsLimit) : base.fpsLimit;
+  }
+  resolved.postProcess = resolved.bloom > 0 || resolved.volumetric || base.postProcess;
+  return resolved;
 }
 
 export function loadSavedSettings() {

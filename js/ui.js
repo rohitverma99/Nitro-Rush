@@ -28,8 +28,17 @@ import {
   getMapById,
   getUpgradeCost,
 } from './catalog.js';
+import {
+  LEGAL_CONFIG,
+  SUPPORT_CATEGORIES,
+  buildMailtoUrl,
+  buildSupportEmailBody,
+  getCategoryMailto,
+  getDataDeletionMailto,
+} from './legal_config.js';
+import { PRIVACY_POLICY_SECTIONS, TERMS_CONDITIONS_SECTIONS } from './legal_content.js';
 
-export function createUIController({ save, mp, actions, getInputState }) {
+export function createUIController({ save, mp, ads, actions, getInputState }) {
   const $ = (id) => document.getElementById(id);
 
   const screens = {
@@ -47,6 +56,12 @@ export function createUIController({ save, mp, actions, getInputState }) {
     career: $('career-modal'),
     rewards: $('rewards-modal'),
     profile: $('profile-modal'),
+    legalDoc: $('legal-doc-modal'),
+    support: $('support-modal'),
+    bug: $('bug-modal'),
+    deletion: $('deletion-modal'),
+    about: $('about-modal'),
+    ageGate: $('age-gate-modal'),
     confirm: $('confirm-modal'),
   };
 
@@ -113,9 +128,10 @@ export function createUIController({ save, mp, actions, getInputState }) {
 
   function refreshMenuHeader() {
     const d = save.data;
-    const car = save.getSelectedCar();
-    const map = save.getSelectedMap();
-    $('menu-active-car').textContent = `${car.brand} ${car.model} · ${map.name}`;
+    const tagEl = $('menu-tagline');
+    if (tagEl && tagEl.textContent !== 'RACE. UPGRADE. DOMINATE.') {
+      tagEl.textContent = 'RACE. UPGRADE. DOMINATE.';
+    }
     $('menu-level').textContent = `LV ${d.level}`;
     const xpPct = Math.min(100, (d.xp / save.getXpTarget()) * 100);
     $('menu-xp-fill').style.width = `${xpPct}%`;
@@ -374,13 +390,16 @@ export function createUIController({ save, mp, actions, getInputState }) {
   function renderMpModal() {
     const statusEl = $('mp-status-pill');
     const st = mp.status;
-    statusEl.className = `mp-status ${st === 'online' ? 'online' : 'offline'}`;
+    const readyForRoom = mp.isRegistered;
+    statusEl.className = `mp-status ${readyForRoom ? 'online' : 'offline'}`;
     statusEl.textContent =
-      st === 'online' ? 'ONLINE' :
+      readyForRoom ? 'ONLINE' :
+      st === 'online' ? 'SYNCING...' :
       st === 'connecting' ? 'CONNECTING...' :
       st === 'unconfigured' ? 'OFFLINE · NOT CONFIGURED' : 'OFFLINE';
 
-    showMpError(mpErrorMsg);
+    const displayErr = mpErrorMsg || (st === 'error' ? mp.lastError : '');
+    showMpError(displayErr);
 
     const body = $('mp-body');
     const room = mp.room;
@@ -400,8 +419,16 @@ export function createUIController({ save, mp, actions, getInputState }) {
         const c = getCarById(id);
         return `${c.brand} ${c.model}`;
       };
+      const opp = room.players.find((p) => p.playerId !== d.playerId) || null;
+      const oppBlocked = Boolean(opp && save.isPlayerBlocked?.(opp.playerId));
+      const safeName = (p) => {
+        if (!p) return 'Player';
+        if (p.playerId !== d.playerId && save.isPlayerBlocked?.(p.playerId)) return 'Blocked Player';
+        return String(p.username || 'Racer').replace(/[^A-Za-z0-9 _-]/g, '');
+      };
 
       body.innerHTML = `
+        <div class="mp-note" style="margin-bottom:6px;">Private 2-player rooms only &mdash; no public chat or voice. Never share your real name, phone number, email, or address.</div>
         <div class="mp-code-box">
           <div>
             <small class="hud-label">ROOM CODE · ${room.statusLabel.toUpperCase()}</small>
@@ -416,8 +443,8 @@ export function createUIController({ save, mp, actions, getInputState }) {
 
         <div class="mp-players-grid">
           <div class="mp-player-card ${p1?.ready ? 'ready' : ''}">
-            <span class="mp-avatar">${p1?.avatar || '🏎️'}</span>
-            <strong>${p1?.username || 'Player 1'} (HOST)</strong>
+            <span class="mp-avatar">${p1?.playerId !== d.playerId && save.isPlayerBlocked?.(p1?.playerId) ? '🚫' : (p1?.avatar || '🏎️')}</span>
+            <strong>${safeName(p1)} (HOST)</strong>
             <small>ID: ${p1?.playerId || '—'}</small>
             <small>Car: ${carLabel(p1?.carId)}</small>
             <span class="mp-pstat">${p1?.statusLabel || 'Waiting for Player'}</span>
@@ -425,8 +452,8 @@ export function createUIController({ save, mp, actions, getInputState }) {
 
           ${p2 ? `
           <div class="mp-player-card ${p2.ready ? 'ready' : ''}">
-            <span class="mp-avatar">${p2.avatar || '🏁'}</span>
-            <strong>${p2.username}</strong>
+            <span class="mp-avatar">${p2.playerId !== d.playerId && save.isPlayerBlocked?.(p2.playerId) ? '🚫' : (p2.avatar || '🏁')}</span>
+            <strong>${safeName(p2)}</strong>
             <small>ID: ${p2.playerId}</small>
             <small>Car: ${carLabel(p2.carId)}</small>
             <span class="mp-pstat">${p2.statusLabel || 'Player Connected'}</span>
@@ -439,6 +466,11 @@ export function createUIController({ save, mp, actions, getInputState }) {
           </div>`}
         </div>
 
+        ${opp ? `<div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px;">
+          <button type="button" class="btn-ghost" id="btn-mp-block" style="font-size:11px;padding:6px 10px;">${oppBlocked ? 'UNBLOCK PLAYER' : 'BLOCK PLAYER'}</button>
+          <button type="button" class="btn-ghost" id="btn-mp-report" style="font-size:11px;padding:6px 10px;">REPORT PLAYER</button>
+        </div>` : ''}
+
         ${isHost ? `<div class="chip-grid" style="margin-top:4px;">
           <button type="button" class="chip ${room.distanceMode === 'quarter' ? 'active' : ''}" data-mp-dist="quarter">1/4 MILE DRAG</button>
           <button type="button" class="chip ${room.distanceMode === 'half' ? 'active' : ''}" data-mp-dist="half">1/2 MILE DRAG</button>
@@ -450,13 +482,47 @@ export function createUIController({ save, mp, actions, getInputState }) {
           <button type="button" class="btn-ghost" id="btn-mp-leave">EXIT ROOM</button>
         </div>`;
 
+      body.querySelector('#btn-mp-block')?.addEventListener('click', () => {
+        actions.click();
+        if (!opp) return;
+        if (oppBlocked) {
+          save.unblockPlayer?.(opp.playerId);
+          showGlobalToast('Player unblocked locally.');
+        } else {
+          save.blockPlayer?.(opp.playerId);
+          showGlobalToast('Player blocked locally (name & avatar hidden).');
+        }
+        renderMpModal();
+      });
+      body.querySelector('#btn-mp-report')?.addEventListener('click', () => {
+        actions.click();
+        if (!opp) return;
+        const mailto = buildMailtoUrl({
+          subject: `${LEGAL_CONFIG.gameName} — Player Report (${room.code})`,
+          body: [
+            'Hello Retro Games Support,',
+            '',
+            'I would like to report a player from a private Nitro Rush 3D multiplayer room.',
+            '',
+            `Room Code: ${room.code}`,
+            `Reported Player ID: ${opp.playerId}`,
+            `Reported Nickname: ${String(opp.username || '').replace(/[^A-Za-z0-9 _-]/g, '')}`,
+            'Reason (please do NOT include personal contact details):',
+            '[Describe the issue here]',
+            '',
+            'Thank you.',
+          ].join('\n'),
+        });
+        openEmailDraft(mailto, `Email ${LEGAL_CONFIG.supportEmail} to report a player.`);
+      });
+
       body.querySelector('#btn-copy-room')?.addEventListener('click', () => {
         navigator.clipboard?.writeText(room.code).catch(() => {});
         showGlobalToast(`Copied room code ${room.code}!`);
       });
       body.querySelector('#btn-share-room')?.addEventListener('click', () => {
-        const text = `Join my 2-Player Drag Race in Sunset Highway 3D! Room Code: ${room.code}`;
-        if (navigator.share) navigator.share({ title: 'Sunset Highway 3D', text }).catch(() => {});
+        const text = `Join my 2-Player Drag Race in Nitro Rush 3D! Room Code: ${room.code}`;
+        if (navigator.share) navigator.share({ title: 'Nitro Rush 3D', text }).catch(() => {});
         else { navigator.clipboard?.writeText(text).catch(() => {}); showGlobalToast('Share message copied!'); }
       });
       body.querySelectorAll('[data-mp-dist]').forEach((b) => b.addEventListener('click', () => mp.setDistance(b.dataset.mpDist)));
@@ -472,8 +538,9 @@ export function createUIController({ save, mp, actions, getInputState }) {
         <div class="ws-section-title">Enter Room Code</div>
         <div class="mp-input-row">
           <input id="mp-join-code" class="mp-input" maxlength="12" placeholder="e.g. NITRO4821" autocomplete="off" />
-          <button type="button" class="btn-primary" id="btn-mp-join-submit">JOIN</button>
+          <button type="button" class="btn-primary" id="btn-mp-join-submit" ${!readyForRoom ? 'disabled' : ''}>${readyForRoom ? 'JOIN' : 'OFFLINE'}</button>
         </div>
+        ${!readyForRoom ? `<small style="color:var(--gold);font-size:11px;">Waiting for server connection before joining a room...</small>` : ''}
         <button type="button" class="btn-ghost" id="btn-mp-back-main">← BACK</button>`;
       body.querySelector('#btn-mp-join-submit')?.addEventListener('click', () => {
         actions.click();
@@ -491,6 +558,7 @@ export function createUIController({ save, mp, actions, getInputState }) {
 
     // 3. CLEAN MAIN SCREEN — ONLY TWO OPTIONS: CREATE ROOM & JOIN ROOM
     body.innerHTML = `
+      <div class="mp-note" style="margin-bottom:6px;">Private 2-player rooms only &mdash; no public chat or voice. Never share your real name, phone number, email, or address.</div>
       ${!mp.isBackendConfigured ? `<div class="mp-note">Real online 2-player rooms require your Express + Socket.IO <code>SERVER_URL</code> in <code>js/mp_config.js</code> (see <strong>server/README.md</strong>). No fake bots are simulated.</div>` : ''}
       <div class="row-card">
         <div>
@@ -498,16 +566,33 @@ export function createUIController({ save, mp, actions, getInputState }) {
           <small>Player ID: ${d.playerId} · Car: ${getCarById(d.selectedCarId).brand} ${getCarById(d.selectedCarId).model}</small>
         </div>
       </div>
+      <div class="mp-input-row" style="margin:6px 0;">
+        <input id="mp-nickname-input" class="mp-input" maxlength="16" placeholder="Nickname (no personal info)" value="${String(d.username || 'Racer').replace(/[^A-Za-z0-9 _-]/g, '')}" autocomplete="off" />
+        <button type="button" class="btn-secondary" id="btn-mp-save-nick">SAVE NAME</button>
+      </div>
       <div class="mp-main-choices">
-        <button type="button" class="mp-choice-btn create" id="btn-mp-create">
+        <button type="button" class="mp-choice-btn create" id="btn-mp-create" ${!readyForRoom ? 'disabled' : ''}>
           <strong>CREATE ROOM</strong>
-          <small>Generate code &amp; host 2P Drag Race</small>
+          <small>${readyForRoom ? 'Generate code &amp; host 2P Drag Race' : (st === 'connecting' || st === 'online' ? 'Connecting to server...' : 'Waiting for ONLINE status')}</small>
         </button>
         <button type="button" class="mp-choice-btn join" id="btn-mp-open-join">
           <strong>JOIN ROOM</strong>
           <small>Enter a friend's room code</small>
         </button>
       </div>`;
+
+    body.querySelector('#btn-mp-save-nick')?.addEventListener('click', () => {
+      actions.click();
+      const val = body.querySelector('#mp-nickname-input')?.value || '';
+      const res = save.updateProfile({ username: val });
+      if (res && res.ok === false) {
+        showMpError(res.reason);
+      } else {
+        showMpError('');
+        showGlobalToast(`Nickname updated to "${save.data.username}"`);
+        renderMpModal();
+      }
+    });
 
     body.querySelector('#btn-mp-create')?.addEventListener('click', () => {
       actions.click();
@@ -554,6 +639,7 @@ export function createUIController({ save, mp, actions, getInputState }) {
         }
       });
     });
+    refreshAdUI();
   }
 
   function renderProfile() {
@@ -577,9 +663,289 @@ export function createUIController({ save, mp, actions, getInputState }) {
     }).join('');
   }
 
+  function refreshAdUI() {
+    const amt = ads ? ads.rewardAmount : 500;
+    const lim = ads ? ads.dailyLimit : 8;
+    const used = save.getRewardedAdCountToday ? save.getRewardedAdCountToday() : 0;
+    const ageStatus = save.getAgeStatus ? save.getAgeStatus() : 'unknown';
+    const eligible = ads ? Boolean(ads.isAgeEligible) : (save.isAdEligibleAge ? save.isAdEligibleAge() : false);
+
+    const gLbl = $('garage-ad-label');
+    const gCnt = $('garage-ad-count');
+    const rLbl = $('rewards-ad-label');
+    const rCnt = $('rewards-ad-count');
+    const labelText = `Watch Ad & Earn +${amt} Coins`;
+    if (gLbl) gLbl.textContent = labelText;
+    if (gCnt) gCnt.textContent = `${used}/${lim} today`;
+    if (rLbl) rLbl.textContent = labelText;
+    if (rCnt) rCnt.textContent = `${used}/${lim} today`;
+    const gBtn = $('btn-garage-watch-ad');
+    const rBtn = $('btn-rewards-watch-ad');
+    const gNote = $('garage-ad-restricted-note');
+    const rNote = $('rewards-ad-restricted-note');
+    const maxed = used >= lim;
+    if (gBtn) {
+      gBtn.classList.toggle('hidden', !eligible);
+      gBtn.disabled = !eligible || maxed;
+    }
+    if (rBtn) {
+      rBtn.classList.toggle('hidden', !eligible);
+      rBtn.disabled = !eligible || maxed;
+    }
+    if (gNote) gNote.classList.toggle('hidden', eligible);
+    if (rNote) rNote.classList.toggle('hidden', eligible);
+
+    const ageText = $('age-status-text');
+    const setAgeBtn = $('btn-open-age-gate');
+    const ageLabels = {
+      unset: 'Age Group: Not set (Ads Disabled)',
+      unknown: 'Age Group: Skipped (Ads Disabled)',
+      child: 'Age Group: Under 13 (Ads Disabled)',
+      teen: 'Age Group: 13–17 (Ads Disabled)',
+      adult: 'Age Group: 18+ (Test Ads Eligible)',
+    };
+    if (ageText) ageText.textContent = ageLabels[ageStatus] || ageLabels.unknown;
+    if (setAgeBtn) setAgeBtn.classList.toggle('hidden', !(ageStatus === 'unset' || ageStatus === 'unknown'));
+
+    const modeNote = $('ad-mode-note');
+    if (modeNote && ads) {
+      if (!eligible) {
+        modeNote.textContent = 'Ads and ad tracking are disabled for this age group. Earn coins by racing, missions & daily rewards.';
+      } else {
+        modeNote.textContent = ads.isTestMode
+          ? 'Development Test Ads Mode — official Google test ads only.'
+          : 'Rewarded ads help keep Nitro Rush 3D free.';
+      }
+    }
+  }
+
+  function applyAgeChoice(choice) {
+    if (!save.setAgeStatus) return;
+    const saved = save.setAgeStatus(choice);
+    screens.ageGate?.classList.add('hidden');
+    if (saved) {
+      ads?.notifyAgeEligibilityChanged?.();
+      refreshAdUI();
+      if (choice === 'adult') {
+        showGlobalToast('Age preference saved.');
+      } else {
+        showGlobalToast('Privacy settings applied. All races and coin rewards remain available.');
+      }
+    }
+  }
+
+  // ==================== SUPPORT & LEGAL SUB-SCREENS ====================
+  let legalReturnModal = 'settings';
+  let activeLegalKind = 'privacy';
+
+  function openExternalUrl(url, label = 'page') {
+    const safeUrl = String(url || '').trim();
+    if (!/^https:\/\//i.test(safeUrl)) {
+      showGlobalToast(`Online ${label} link is not configured.`);
+      return false;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showGlobalToast('You appear to be offline. Local offline policies are still available here.');
+      return false;
+    }
+    try {
+      const a = document.createElement('a');
+      a.href = safeUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showGlobalToast(`Opening ${label} in your browser...`);
+      return true;
+    } catch {
+      showGlobalToast(`Could not open ${label}. Visit: ${safeUrl}`);
+      return false;
+    }
+  }
+
+  function copySupportEmail() {
+    const email = LEGAL_CONFIG.supportEmail;
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = email;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand('copy');
+        ta.remove();
+        showGlobalToast(ok ? `Copied ${email}` : `Email: ${email}`);
+      } catch {
+        showGlobalToast(`Email: ${email}`);
+      }
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(email).then(
+        () => showGlobalToast(`Copied ${email}`),
+        fallback
+      );
+    } else {
+      fallback();
+    }
+  }
+
+  function openEmailDraft(mailtoUrl, fallbackMsg = '') {
+    try {
+      const a = document.createElement('a');
+      a.href = mailtoUrl;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      showGlobalToast(`Opening email app to ${LEGAL_CONFIG.supportEmail}`);
+    } catch {
+      navigator.clipboard?.writeText(LEGAL_CONFIG.supportEmail).catch(() => {});
+      showGlobalToast(fallbackMsg || `No email app found. Copy: ${LEGAL_CONFIG.supportEmail}`);
+    }
+  }
+
+  function renderLegalDocument(kind, returnTo = 'settings') {
+    legalReturnModal = returnTo;
+    activeLegalKind = kind === 'privacy' ? 'privacy' : 'terms';
+    const isPrivacy = activeLegalKind === 'privacy';
+    $('legal-doc-title').textContent = isPrivacy ? 'PRIVACY POLICY' : 'TERMS & CONDITIONS';
+    const openOnlineBtn = $('btn-legal-open-online');
+    if (openOnlineBtn) {
+      const onlineUrl = isPrivacy ? LEGAL_CONFIG.publicUrls.privacyPolicy : LEGAL_CONFIG.publicUrls.terms;
+      openOnlineBtn.classList.toggle('hidden', !onlineUrl);
+    }
+    const sections = isPrivacy ? PRIVACY_POLICY_SECTIONS : TERMS_CONDITIONS_SECTIONS;
+    const body = $('legal-doc-body');
+    body.innerHTML = sections.map((sec) => {
+      const listHtml = Array.isArray(sec.list)
+        ? `<ul>${sec.list.map((item) => `<li>${item}</li>`).join('')}</ul>`
+        : '';
+      const pHtml = sec.body ? `<p>${sec.body}</p>` : '';
+      return `<h3>${sec.heading}</h3>${pHtml}${listHtml}`;
+    }).join('');
+    body.scrollTop = 0;
+    screens[returnTo]?.classList.add('hidden');
+    screens.legalDoc?.classList.remove('hidden');
+  }
+
+  function closeLegalDoc() {
+    screens.legalDoc?.classList.add('hidden');
+    screens[legalReturnModal]?.classList.remove('hidden');
+  }
+
+  function openSupportModal(returnTo = 'settings') {
+    legalReturnModal = returnTo;
+    $('support-email-display').textContent = LEGAL_CONFIG.supportEmail;
+    const grid = $('support-category-grid');
+    if (grid && !grid.dataset.built) {
+      grid.dataset.built = '1';
+      grid.innerHTML = SUPPORT_CATEGORIES.map(
+        (c) => `<button type="button" class="support-cat-btn" data-sup-cat="${c.id}"><span>${c.icon}</span> ${c.label}</button>`
+      ).join('');
+      grid.querySelectorAll('[data-sup-cat]').forEach((b) => {
+        b.addEventListener('click', () => {
+          actions.click();
+          openEmailDraft(
+            getCategoryMailto(b.dataset.supCat),
+            `If no email app opens, email ${LEGAL_CONFIG.supportEmail}`
+          );
+        });
+      });
+    }
+    screens[returnTo]?.classList.add('hidden');
+    screens.support?.classList.remove('hidden');
+  }
+
+  function openBugModal() {
+    $('bug-version-tag').textContent = `v${LEGAL_CONFIG.appVersion}`;
+    const sel = $('bug-category');
+    if (sel && !sel.dataset.built) {
+      sel.dataset.built = '1';
+      sel.innerHTML = SUPPORT_CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join('');
+      sel.value = 'crashes';
+    }
+    screens.settings?.classList.add('hidden');
+    screens.bug?.classList.remove('hidden');
+  }
+
+  function openAboutModal() {
+    const siteUrl = LEGAL_CONFIG.publicUrls.home || '';
+    $('about-info-grid').innerHTML = [
+      ['GAME', LEGAL_CONFIG.gameName],
+      ['DEVELOPER', LEGAL_CONFIG.developerName],
+      ['VERSION', `${LEGAL_CONFIG.appVersion} (Build ${LEGAL_CONFIG.versionCode})`],
+      ['PACKAGE', LEGAL_CONFIG.packageId],
+      ['SUPPORT', LEGAL_CONFIG.supportEmail],
+      ['EFFECTIVE', LEGAL_CONFIG.effectiveDate],
+      ...(siteUrl ? [['WEBSITE', `<a href="${siteUrl}" target="_blank" rel="noopener noreferrer" style="color:#ff9c42;text-decoration:underline;">${siteUrl.replace(/^https:\/\//, '')}</a>`]] : []),
+    ].map(([k, v]) => `<div class="result-tile"><span>${k}</span><strong style="font-size:12px;word-break:break-word;">${v}</strong></div>`).join('');
+    screens.settings?.classList.add('hidden');
+    screens.about?.classList.remove('hidden');
+  }
+
+  function promptWatchRewardedAd() {
+    actions.click();
+    if (!ads) return;
+    if (!ads.isAgeEligible) {
+      showGlobalToast(ads.ageRestrictionReason || 'Ads are disabled for this age group.');
+      return;
+    }
+    const used = save.getRewardedAdCountToday ? save.getRewardedAdCountToday() : 0;
+    if (used >= ads.dailyLimit) {
+      showGlobalToast(`Daily ad reward limit reached (${used}/${ads.dailyLimit}).`);
+      return;
+    }
+    if (!ads.isAvailable) {
+      showGlobalToast('Watch Ad & Earn Coins is available in the Android app.');
+      return;
+    }
+    openConfirm(
+      'WATCH AD & EARN COINS',
+      `Watch a short video ad to earn ★ ${ads.rewardAmount.toLocaleString()} coins? Coins are granted ONLY after the full ad completes.`,
+      `WATCH (+★ ${ads.rewardAmount})`,
+      async () => {
+        showGlobalToast('Opening ad...');
+        const res = await ads.showRewardedAd();
+        if (res && res.rewarded) {
+          const claim = save.claimRewardedAd(res.attemptId, res.amount);
+          if (claim.ok) {
+            actions.purchase();
+            showGlobalToast(`Reward earned! +★ ${claim.amount.toLocaleString()} coins`);
+            refreshMenuHeader();
+            renderGarage();
+            renderRewards();
+          } else {
+            showGlobalToast(claim.reason || 'Reward already claimed.');
+          }
+        } else {
+          showGlobalToast(res?.reason || 'No ad available right now.');
+        }
+        refreshAdUI();
+      }
+    );
+  }
+
   function syncSettingsUI() {
     const s = save.data.settings;
     document.querySelectorAll('[data-graphics]').forEach((b) => b.classList.toggle('active', b.dataset.graphics === s.graphics));
+    document.querySelectorAll('[data-daynight]').forEach((b) => b.classList.toggle('active', (b.dataset.daynight === 'on') === Boolean(s.dynamicDayNight)));
+    document.querySelectorAll('[data-dynweather]').forEach((b) => b.classList.toggle('active', (b.dataset.dynweather === 'on') === Boolean(s.dynamicWeather)));
+    document.querySelectorAll('[data-wquality]').forEach((b) => b.classList.toggle('active', b.dataset.wquality === s.weatherQuality));
+    const go = s.gfxOptions || {};
+    const setSel = (id, v) => { const el = $(id); if (el) el.value = String(v ?? 'auto'); };
+    setSel('gfx-render-scale', go.renderScale);
+    setSel('gfx-shadows', go.shadows);
+    setSel('gfx-reflections', go.reflections);
+    setSel('gfx-bloom', go.bloom);
+    setSel('gfx-volumetric', go.volumetric);
+    setSel('gfx-env-detail', go.envDetail);
+    setSel('gfx-antialias', go.antialias);
+    setSel('gfx-fps-limit', go.fpsLimit);
     $('slider-master').value = String(Math.round(s.masterVolume * 100));
     $('slider-sfx').value = String(Math.round(s.sfxVolume * 100));
     $('slider-music').value = String(Math.round(s.musicVolume * 100));
@@ -588,6 +954,7 @@ export function createUIController({ save, mp, actions, getInputState }) {
     $('val-music').textContent = `${Math.round(s.musicVolume * 100)}%`;
     $('btn-settings-mute').textContent = s.muted ? 'Sound: MUTED' : 'Sound: ON';
     $('btn-hud-mute').innerHTML = s.muted ? '🔇' : '🔊';
+    refreshAdUI();
   }
 
   function bindHoldButton(id, field) {
@@ -636,6 +1003,114 @@ export function createUIController({ save, mp, actions, getInputState }) {
   $('btn-open-rewards-nav')?.addEventListener('click', () => { actions.click(); renderRewards(); screens.rewards.classList.remove('hidden'); });
   $('btn-mp-close')?.addEventListener('click', () => { actions.click(); mpErrorMsg = ''; screens.mp.classList.add('hidden'); });
   $('btn-open-garage')?.addEventListener('click', () => { actions.click(); previewCarId = save.data.selectedCarId; actions.openGarage(); });
+  $('btn-garage-watch-ad')?.addEventListener('click', promptWatchRewardedAd);
+  $('btn-rewards-watch-ad')?.addEventListener('click', promptWatchRewardedAd);
+  $('btn-privacy-options')?.addEventListener('click', async () => {
+    actions.click();
+    if (!ads) return;
+    const res = await ads.showPrivacyOptions();
+    if (!res.ok) showGlobalToast(res.reason || 'Privacy options unavailable.');
+  });
+
+  // Neutral age screening modal bindings (equal-weight choices, zero ad incentives)
+  document.querySelectorAll('[data-age-choice]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      actions.click();
+      applyAgeChoice(btn.dataset.ageChoice || 'unknown');
+    });
+  });
+  $('btn-open-age-gate')?.addEventListener('click', () => {
+    actions.click();
+    screens.ageGate?.classList.remove('hidden');
+  });
+
+  // Support & Legal bindings inside Settings
+  $('btn-legal-privacy')?.addEventListener('click', () => { actions.click(); renderLegalDocument('privacy', 'settings'); });
+  $('btn-legal-terms')?.addEventListener('click', () => { actions.click(); renderLegalDocument('terms', 'settings'); });
+  $('btn-legal-support')?.addEventListener('click', () => { actions.click(); openSupportModal('settings'); });
+  $('btn-legal-bug')?.addEventListener('click', () => { actions.click(); openBugModal(); });
+  $('btn-legal-deletion')?.addEventListener('click', () => { actions.click(); screens.settings?.classList.add('hidden'); screens.deletion?.classList.remove('hidden'); });
+  $('btn-legal-about')?.addEventListener('click', () => { actions.click(); openAboutModal(); });
+
+  $('btn-legal-back')?.addEventListener('click', () => { actions.click(); closeLegalDoc(); });
+  $('btn-legal-close')?.addEventListener('click', () => { actions.click(); closeLegalDoc(); });
+  $('btn-legal-open-online')?.addEventListener('click', () => {
+    actions.click();
+    const isPrivacy = activeLegalKind === 'privacy';
+    openExternalUrl(
+      isPrivacy ? LEGAL_CONFIG.publicUrls.privacyPolicy : LEGAL_CONFIG.publicUrls.terms,
+      isPrivacy ? 'Privacy Policy' : 'Terms & Conditions'
+    );
+  });
+
+  $('btn-support-back')?.addEventListener('click', () => { actions.click(); screens.support?.classList.add('hidden'); screens[legalReturnModal]?.classList.remove('hidden'); });
+  $('btn-support-close')?.addEventListener('click', () => { actions.click(); screens.support?.classList.add('hidden'); screens[legalReturnModal]?.classList.remove('hidden'); });
+  $('btn-support-open-web')?.addEventListener('click', () => {
+    actions.click();
+    openExternalUrl(LEGAL_CONFIG.publicUrls.support, 'Customer Support');
+  });
+  $('btn-support-copy')?.addEventListener('click', () => {
+    actions.click();
+    copySupportEmail();
+  });
+  $('btn-support-contact')?.addEventListener('click', () => {
+    actions.click();
+    openEmailDraft(getCategoryMailto('general'));
+  });
+
+  $('bug-optin-device')?.addEventListener('change', (e) => {
+    $('bug-device-fields')?.classList.toggle('hidden', !e.target.checked);
+  });
+  $('btn-bug-back')?.addEventListener('click', () => { actions.click(); screens.bug?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-bug-close')?.addEventListener('click', () => { actions.click(); screens.bug?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-bug-prepare')?.addEventListener('click', () => {
+    actions.click();
+    const catId = $('bug-category')?.value || 'crashes';
+    const cat = SUPPORT_CATEGORIES.find((c) => c.id === catId) || SUPPORT_CATEGORIES[2];
+    const desc = String($('bug-description')?.value || '').trim();
+    const optIn = Boolean($('bug-optin-device')?.checked);
+    const androidVer = optIn ? $('bug-android-ver')?.value?.trim() : '';
+    const deviceModel = optIn ? $('bug-device-model')?.value?.trim() : '';
+    const mailto = buildMailtoUrl({
+      subject: `${LEGAL_CONFIG.gameName} — ${cat.subjectLabel}`,
+      body: buildSupportEmailBody({ categoryLabel: cat.label, description: desc, androidVersion: androidVer, deviceModel }),
+    });
+    openEmailDraft(mailto);
+  });
+
+  $('btn-del-back')?.addEventListener('click', () => { actions.click(); screens.deletion?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-del-close')?.addEventListener('click', () => { actions.click(); screens.deletion?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-del-open-web')?.addEventListener('click', () => {
+    actions.click();
+    openExternalUrl(LEGAL_CONFIG.publicUrls.dataDeletion, 'Data Deletion page');
+  });
+  $('btn-request-deletion-email')?.addEventListener('click', () => {
+    actions.click();
+    openEmailDraft(getDataDeletionMailto());
+  });
+  $('btn-reset-local-data')?.addEventListener('click', () => {
+    actions.click();
+    openConfirm(
+      'RESET LOCAL PROGRESS?',
+      'This will PERMANENTLY delete your collected coins, unlocked cars, unlocked maps, car modifications, saved preferences, and local progress on this device. This cannot be undone.',
+      'DELETE PERMANENTLY',
+      () => {
+        save.resetAllProgress();
+        actions.refreshPlayerCar?.();
+        syncSettingsUI();
+        refreshMenuHeader();
+        screens.deletion?.classList.add('hidden');
+        screens.settings?.classList.remove('hidden');
+        showGlobalToast('Local game progress has been reset.');
+      }
+    );
+  });
+
+  $('btn-about-back')?.addEventListener('click', () => { actions.click(); screens.about?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-about-close')?.addEventListener('click', () => { actions.click(); screens.about?.classList.add('hidden'); screens.settings?.classList.remove('hidden'); });
+  $('btn-about-privacy')?.addEventListener('click', () => { actions.click(); renderLegalDocument('privacy', 'about'); });
+  $('btn-about-terms')?.addEventListener('click', () => { actions.click(); renderLegalDocument('terms', 'about'); });
+  $('btn-about-support')?.addEventListener('click', () => { actions.click(); openSupportModal('about'); });
   $('btn-open-workshop')?.addEventListener('click', () => { actions.click(); actions.openWorkshop(); });
   $('btn-open-maps')?.addEventListener('click', () => { actions.click(); previewMapId = save.data.selectedMapId; actions.openMaps(); });
   $('btn-open-collection')?.addEventListener('click', () => { actions.click(); renderProfile(); screens.profile.classList.remove('hidden'); });
@@ -749,6 +1224,38 @@ export function createUIController({ save, mp, actions, getInputState }) {
     actions.updateSettings({ graphics: b.dataset.graphics });
     syncSettingsUI();
   }));
+  document.querySelectorAll('[data-daynight]').forEach((b) => b.addEventListener('click', () => {
+    actions.click();
+    actions.updateSettings({ dynamicDayNight: b.dataset.daynight === 'on' });
+    syncSettingsUI();
+  }));
+  document.querySelectorAll('[data-dynweather]').forEach((b) => b.addEventListener('click', () => {
+    actions.click();
+    actions.updateSettings({ dynamicWeather: b.dataset.dynweather === 'on' });
+    syncSettingsUI();
+  }));
+  document.querySelectorAll('[data-wquality]').forEach((b) => b.addEventListener('click', () => {
+    actions.click();
+    actions.updateSettings({ weatherQuality: b.dataset.wquality });
+    syncSettingsUI();
+  }));
+  const bindGfxSelect = (id, key, numeric = false) => {
+    $(id)?.addEventListener('change', (e) => {
+      actions.click();
+      const raw = e.target.value;
+      const val = raw === 'auto' ? 'auto' : numeric ? Number(raw) : raw;
+      actions.updateSettings({ gfxOptions: { ...(save.data.settings.gfxOptions || {}), [key]: val } });
+      syncSettingsUI();
+    });
+  };
+  bindGfxSelect('gfx-render-scale', 'renderScale', true);
+  bindGfxSelect('gfx-shadows', 'shadows');
+  bindGfxSelect('gfx-reflections', 'reflections');
+  bindGfxSelect('gfx-bloom', 'bloom');
+  bindGfxSelect('gfx-volumetric', 'volumetric');
+  bindGfxSelect('gfx-env-detail', 'envDetail');
+  bindGfxSelect('gfx-antialias', 'antialias');
+  bindGfxSelect('gfx-fps-limit', 'fpsLimit', true);
   const bindSlider = (id, key, lblId) => {
     $(id)?.addEventListener('input', (e) => {
       const val = Number(e.target.value) / 100;
@@ -782,8 +1289,52 @@ export function createUIController({ save, mp, actions, getInputState }) {
       screens.settings.classList.add('hidden');
       if (returnToPauseFromSettings) screens.pause.classList.remove('hidden');
     },
-    showMenu() { hideAllScreens(); refreshMenuHeader(); screens.menu.classList.remove('hidden'); },
-    showGarage() { hideAllScreens(); renderGarage(); screens.garage.classList.remove('hidden'); },
+    closeTopModal() {
+      if (screens.ageGate && !screens.ageGate.classList.contains('hidden')) {
+        applyAgeChoice('unknown');
+        return true;
+      }
+      if (!screens.confirm.classList.contains('hidden')) {
+        confirmCallback = null;
+        screens.confirm.classList.add('hidden');
+        return true;
+      }
+      if (!screens.legalDoc.classList.contains('hidden')) {
+        closeLegalDoc();
+        return true;
+      }
+      for (const key of ['support', 'bug', 'deletion', 'about']) {
+        if (screens[key] && !screens[key].classList.contains('hidden')) {
+          screens[key].classList.add('hidden');
+          screens[key === 'support' ? legalReturnModal : 'settings']?.classList.remove('hidden');
+          return true;
+        }
+      }
+      if (!screens.settings.classList.contains('hidden')) {
+        screens.settings.classList.add('hidden');
+        if (returnToPauseFromSettings) screens.pause.classList.remove('hidden');
+        return true;
+      }
+      for (const key of ['dragSetup', 'mp', 'career', 'rewards', 'profile']) {
+        if (screens[key] && !screens[key].classList.contains('hidden')) {
+          screens[key].classList.add('hidden');
+          if (key === 'mp') mpErrorMsg = '';
+          if (key === 'rewards') refreshMenuHeader();
+          return true;
+        }
+      }
+      return false;
+    },
+    showMenu() {
+      hideAllScreens();
+      refreshMenuHeader();
+      refreshAdUI();
+      screens.menu.classList.remove('hidden');
+      if (save.getAgeStatus && save.getAgeStatus() === 'unset') {
+        screens.ageGate?.classList.remove('hidden');
+      }
+    },
+    showGarage() { hideAllScreens(); renderGarage(); refreshAdUI(); screens.garage.classList.remove('hidden'); },
     showWorkshop() { hideAllScreens(); renderWorkshop(); screens.workshop.classList.remove('hidden'); },
     showMaps() { hideAllScreens(); renderMaps(); screens.maps.classList.remove('hidden'); },
     showEndlessHUD() { hideAllScreens(); syncSettingsUI(); screens.endlessHud.classList.remove('hidden'); },
@@ -822,6 +1373,36 @@ export function createUIController({ save, mp, actions, getInputState }) {
       $('drag-gear').textContent = `G${t.gear}/${t.maxGears}`;
       $('drag-rpm-fill').style.width = `${Math.round(t.rpm * 100)}%`;
       $('drag-nitro-fill').style.width = `${Math.round(t.nitro * 100)}%`;
+    },
+    updateClockHUD({ hudIcon, clockText, phaseLabel, weatherLabel }) {
+      const clockStr = `${hudIcon} ${clockText}`;
+      const envStr = `${phaseLabel} · ${weatherLabel}`.toUpperCase();
+      const hc = $('hud-clock');
+      const hl = $('hud-env-label');
+      const dc = $('drag-clock');
+      const dl = $('drag-env-label');
+      if (hc) hc.textContent = clockStr;
+      if (hl) hl.textContent = envStr;
+      if (dc) dc.textContent = clockStr;
+      if (dl) dl.textContent = envStr;
+    },
+    setRainOverlay(opacity) {
+      const el = $('rain-screen-fx');
+      if (!el) return;
+      const o = Math.max(0, Math.min(1, Number(opacity) || 0));
+      el.classList.toggle('hidden', o <= 0.02);
+      el.style.opacity = o.toFixed(2);
+    },
+    clearTransientUI() {
+      if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+      const ht = $('hud-toast');
+      if (ht) { ht.textContent = ''; ht.className = 'hud-toast'; }
+      const dc = $('drag-countdown');
+      if (dc) dc.textContent = '';
+      const sf = $('drag-shift-flash');
+      if (sf) sf.textContent = '';
+      const rainEl = $('rain-screen-fx');
+      if (rainEl) { rainEl.style.opacity = '0'; rainEl.classList.add('hidden'); }
     },
     showToast(text, kind = 'cyan') {
       const el = $('hud-toast');

@@ -26,12 +26,17 @@ export function createAudioEngine(initialSettings) {
   let brakeFilter = null;
   let brakeGain = null;
 
+  // Rain ambience continuous node (reuses shared noiseBuffer)
+  let rainSource = null;
+  let rainFilter = null;
+  let rainGain = null;
+
   // Synthwave music scheduler state
   let musicTimer = null;
   let musicStep = 0;
   let isMusicActive = false;
 
-  // Engine profile harmonics so Swift sounds distinct from V8 AMG / V12 Aventador / W16 Chiron!
+  // Engine profile harmonics so Komo Zip sounds distinct from V8 Alpenhaus KR-8 / V12 Drakkar V12 / W16 Kronos W16!
   const ENGINE_PROFILES = {
     i4:     { base: 68,  ratio: 2.0,  type1: 'sawtooth', type2: 'triangle', filtBase: 360, q: 2.0 },
     v6:     { base: 60,  ratio: 1.5,  type1: 'sawtooth', type2: 'sawtooth', filtBase: 340, q: 2.4 },
@@ -146,6 +151,21 @@ export function createAudioEngine(initialSettings) {
     brakeFilter.connect(brakeGain);
     brakeGain.connect(sfxGain);
     brakeSource.start();
+
+    // Soft filtered rain patter loop
+    rainSource = ctx.createBufferSource();
+    rainSource.buffer = noiseBuffer;
+    rainSource.loop = true;
+    rainFilter = ctx.createBiquadFilter();
+    rainFilter.type = 'bandpass';
+    rainFilter.frequency.value = 1850;
+    rainFilter.Q.value = 0.6;
+    rainGain = ctx.createGain();
+    rainGain.gain.value = 0;
+    rainSource.connect(rainFilter);
+    rainFilter.connect(rainGain);
+    rainGain.connect(sfxGain);
+    rainSource.start();
   }
 
   // Upbeat golden-hour synthwave chord progression (Am - F - C - G)
@@ -252,6 +272,14 @@ export function createAudioEngine(initialSettings) {
     setMusicActive(active) {
       isMusicActive = active;
       applyVolumes();
+    },
+
+    setRainIntensity(intensity) {
+      if (!ctx || !rainGain) return;
+      const clamped = Math.max(0, Math.min(1, Number(intensity) || 0));
+      const now = ctx.currentTime;
+      rainGain.gain.setTargetAtTime(clamped * 0.085, now, 0.25);
+      rainFilter.frequency.setTargetAtTime(1400 + clamped * 950, now, 0.25);
     },
 
     setEngineProfile(profileId) {

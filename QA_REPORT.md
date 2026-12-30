@@ -1,4 +1,4 @@
-# QA REPORT — Sunset Highway 3D (Post-Updates 1–4)
+# QA REPORT — Nitro Rush 3D (Post-Updates 1–4)
 
 **Project:** `c:\Users\rohit\.gemini\antigravity\scratch\highway-racer`  
 **Date:** 2026-12-26

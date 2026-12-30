@@ -118,6 +118,7 @@ export function createEffectsSystem(scene, textures) {
       spawnBurst(x, y + 0.6, z, 0xff6b22, 26, 1.35, 14);
       spawnBurst(x, y + 0.9, z, 0xffdf80, 14, 1.05, 10);
       flashSprite.position.set(x, y + 0.85, z);
+      flashSprite.visible = true;
       flashTimer = 0.28;
     },
 
@@ -145,15 +146,18 @@ export function createEffectsSystem(scene, textures) {
       if (flashTimer > 0) {
         flashTimer = Math.max(0, flashTimer - dt);
         const norm = flashTimer / 0.28;
+        flashSprite.visible = norm > 0.01;
         flashSprite.material.opacity = norm * 0.85;
         const s = 3.5 + (1 - norm) * 6.5;
         flashSprite.scale.set(s, s, 1);
       } else {
+        flashSprite.visible = false;
         flashSprite.material.opacity = 0;
       }
 
       // Update high-speed wind streaks (appear smoothly above ~145 km/h)
       if (windEnabled) {
+        streakGroup.visible = isPlaying;
         const kmh = playerSpeed * 3.6;
         const intensity = isPlaying ? Math.max(0, Math.min(1, (kmh - 140) / 95)) : 0;
         streakMat.opacity = intensity * 0.24;
@@ -167,17 +171,49 @@ export function createEffectsSystem(scene, textures) {
             }
           }
         }
+      } else {
+        streakGroup.visible = false;
       }
     },
 
     reset() {
       for (const p of particlePool) {
         p.active = false;
+        p.life = 0;
+        p.vx = 0;
+        p.vy = 0;
+        p.vz = 0;
         p.mesh.visible = false;
+        p.mesh.scale.setScalar(1);
+        p.mesh.rotation.set(0, 0, 0);
+        p.mesh.material.opacity = 0;
       }
       flashTimer = 0;
+      flashSprite.visible = false;
       flashSprite.material.opacity = 0;
+      flashSprite.scale.set(5, 5, 1);
       streakMat.opacity = 0;
+      streakGroup.visible = false;
+    },
+
+    hasActiveParticles() {
+      if (flashTimer > 0) return true;
+      for (const p of particlePool) if (p.active) return true;
+      return false;
+    },
+
+    dispose() {
+      this.reset();
+      pGeo.dispose();
+      streakGeo.dispose();
+      streakMat.dispose();
+      for (const p of particlePool) {
+        p.mesh.material.dispose();
+        scene.remove(p.mesh);
+      }
+      scene.remove(streakGroup);
+      flashSprite.material.dispose();
+      scene.remove(flashSprite);
     },
   };
 }

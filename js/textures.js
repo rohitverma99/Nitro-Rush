@@ -192,10 +192,41 @@ function createAsphaltMaps(anisotropy) {
     ctx.fillRect(div2 - 3, ry, 6, 5);
   }
 
+  // Generate tangent-space normal map from asphalt heightfield (Sobel filter, linear data!)
+  const normC = makeCanvas(W, H);
+  const nctx = normC.getContext('2d');
+  const bData = bctx.getImageData(0, 0, W, H).data;
+  const nImg = nctx.createImageData(W, H);
+  const nData = nImg.data;
+  const strength = 1.65;
+  for (let y = 0; y < H; y++) {
+    const yUp = (y - 1 + H) % H;
+    const yDn = (y + 1) % H;
+    for (let x = 0; x < W; x++) {
+      const xLt = (x - 1 + W) % W;
+      const xRt = (x + 1) % W;
+      const hL = bData[(y * W + xLt) * 4] / 255;
+      const hR = bData[(y * W + xRt) * 4] / 255;
+      const hU = bData[(yUp * W + x) * 4] / 255;
+      const hD = bData[(yDn * W + x) * 4] / 255;
+      let dx = (hL - hR) * strength;
+      let dy = (hU - hD) * strength;
+      let dz = 1.0;
+      const inv = 1 / Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const idx = (y * W + x) * 4;
+      nData[idx] = Math.round((dx * inv * 0.5 + 0.5) * 255);
+      nData[idx + 1] = Math.round((dy * inv * 0.5 + 0.5) * 255);
+      nData[idx + 2] = Math.round((dz * inv * 0.5 + 0.5) * 255);
+      nData[idx + 3] = 255;
+    }
+  }
+  nctx.putImageData(nImg, 0, 0);
+
   return {
     map: configureTexture(colorC, { repeatX: 1, repeatY: 2, srgb: true, anisotropy }),
     roughnessMap: configureTexture(roughC, { repeatX: 1, repeatY: 2, srgb: false, anisotropy }),
     bumpMap: configureTexture(bumpC, { repeatX: 1, repeatY: 2, srgb: false, anisotropy }),
+    normalMap: configureTexture(normC, { repeatX: 1, repeatY: 2, srgb: false, anisotropy }),
   };
 }
 
@@ -550,7 +581,7 @@ export function createTextureLibrary(anisotropy = 4) {
   const asphalt = createAsphaltMaps(anisotropy);
   const buildings = [0, 1, 2, 3].map((v) => createBuildingFacade(v, anisotropy));
   const signs = [
-    createHighwaySignTexture('SUNSET HWY  ↑', 'CITY CENTER · 4 KM', anisotropy),
+    createHighwaySignTexture('NITRO RUSH  ↑', 'CITY CENTER · 4 KM', anisotropy),
     createHighwaySignTexture('BAYVIEW EXIT  ↗', 'MARINA BLVD · 1 KM', anisotropy),
     createHighwaySignTexture('COASTAL EXPWY  ↑', 'SPEED LIMIT 120', anisotropy),
   ];

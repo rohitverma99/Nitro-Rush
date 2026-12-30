@@ -1,0 +1,10 @@
+{
+  "name": "Nitro Rush 3D",
+  "short_name": "Nitro Rush",
+  "description": "High-speed 3D highway racing and 2-player online drag racing game.",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#09090d",
+  "theme_color": "#0b0b10"
+}

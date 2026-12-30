@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Customer Support — Nitro Rush 3D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="index.html">NITRO <span>RUSH 3D</span></a>
+      <nav>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms</a>
+        <a class="active" href="support.html">Support</a>
+        <a href="data-deletion.html">Data Deletion</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Customer Support</h1>
+      <p class="meta">Developed by Retro Games &middot; Official Email: <a href="mailto:nitrorush.support@gmail.com">nitrorush.support@gmail.com</a></p>
+      <p>How can we help you? Email our support team regarding any of the categories below. Please do <strong>not</strong> send passwords, payment details, or sensitive personal information.</p>
+
+      <div class="support-email-box">
+        <div>
+          <span class="support-email-label">Official Support Email</span>
+          <a id="support-email-display" class="support-email-link" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Support">nitrorush.support@gmail.com</a>
+        </div>
+        <button id="btn-copy-email" class="btn btn-secondary" type="button" style="margin-top:0;">Copy Email</button>
+      </div>
+
+      <p class="selected-category-note" id="selected-category-note">Selected topic: <strong id="selected-category-label">Support</strong> &mdash; tap any category below to pre-fill the email subject.</p>
+
+      <div class="grid" id="support-categories">
+        <a class="card" data-label="General Support" data-subject="Nitro Rush 3D — General Support" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20General%20Support"><strong>General Support</strong><span>General gameplay or app questions.</span></a>
+        <a class="card" data-label="Multiplayer Issues" data-subject="Nitro Rush 3D — Multiplayer Issue" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Multiplayer%20Issue"><strong>Multiplayer Issues</strong><span>Rooms, codes, connection or sync help.</span></a>
+        <a class="card" data-label="Game Crashes and Bugs" data-subject="Nitro Rush 3D — Crash or Bug Report" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Crash%20or%20Bug%20Report"><strong>Game Crashes and Bugs</strong><span>Report crashes, glitches, or visual bugs.</span></a>
+        <a class="card" data-label="Missing Coins and Rewards" data-subject="Nitro Rush 3D — Missing Coins / Reward" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Missing%20Coins%20%2F%20Reward"><strong>Missing Coins and Rewards</strong><span>Help with race coins or rewarded ads.</span></a>
+        <a class="card" data-label="Installation Issues" data-subject="Nitro Rush 3D — Installation Issue" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Installation%20Issue"><strong>Installation Issues</strong><span>Android APK install or launch help.</span></a>
+        <a class="card" data-label="Saved Game Progress" data-subject="Nitro Rush 3D — Saved Game Progress" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Saved%20Game%20Progress"><strong>Saved Game Progress</strong><span>Questions about local save data.</span></a>
+        <a class="card" data-label="Privacy &amp; Data Deletion" data-subject="Nitro Rush 3D — Data Deletion Request" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Data%20Deletion%20Request"><strong>Privacy &amp; Data Deletion</strong><span>Privacy questions or deletion requests.</span></a>
+        <a class="card" data-label="Suggestions and Feedback" data-subject="Nitro Rush 3D — Suggestion / Feedback" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Suggestion%20%2F%20Feedback"><strong>Suggestions and Feedback</strong><span>Share ideas to improve Nitro Rush 3D.</span></a>
+      </div>
+
+      <div class="actions">
+        <a id="btn-email-support" class="btn" href="mailto:nitrorush.support@gmail.com?subject=Nitro%20Rush%203D%20%E2%80%94%20Support">Email Support</a>
+        <a id="btn-open-gmail" class="btn btn-gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to=nitrorush.support%40gmail.com&amp;su=Nitro%20Rush%203D%20%E2%80%94%20Support" target="_blank" rel="noopener noreferrer">Open Gmail</a>
+      </div>
+
+      <div id="support-status" class="status-msg" role="status" aria-live="polite"></div>
+      <p class="support-hint">No default email app on your computer? Use <strong>Open Gmail</strong> to compose in your browser, or click <strong>Copy Email</strong> and paste <a href="mailto:nitrorush.support@gmail.com"><code>nitrorush.support@gmail.com</code></a> into any email service. Nothing is sent automatically.</p>
+    </main>
+    <footer>&copy; 2026 Retro Games &middot; Nitro Rush 3D</footer>
+  </div>
+  <script>
+    (function () {
+      var SUPPORT_EMAIL = 'nitrorush.support@gmail.com';
+      var emailSupportBtn = document.getElementById('btn-email-support');
+      var openGmailBtn = document.getElementById('btn-open-gmail');
+      var copyBtn = document.getElementById('btn-copy-email');
+      var emailDisplay = document.getElementById('support-email-display');
+      var selectedLabel = document.getElementById('selected-category-label');
+      var statusEl = document.getElementById('support-status');
+      var cards = document.querySelectorAll('#support-categories .card');
+      var copyResetTimer = null;
+
+      function buildMailto(subject) {
+        return 'mailto:' + SUPPORT_EMAIL + '?subject=' + encodeURIComponent(subject);
+      }
+
+      function buildGmailUrl(subject) {
+        return 'https://mail.google.com/mail/?view=cm&fs=1&to=' +
+          encodeURIComponent(SUPPORT_EMAIL) +
+          '&su=' + encodeURIComponent(subject);
+      }
+
+      function showStatus(message, type) {
+        if (!statusEl) return;
+        statusEl.textContent = message;
+        statusEl.className = 'status-msg is-visible ' + (type === 'success' ? 'is-success' : 'is-info');
+      }
+
+      function selectTopic(label, subject, clickedCard) {
+        if (emailSupportBtn) emailSupportBtn.href = buildMailto(subject);
+        if (openGmailBtn) openGmailBtn.href = buildGmailUrl(subject);
+        if (selectedLabel) selectedLabel.textContent = label;
+        for (var i = 0; i < cards.length; i++) {
+          cards[i].classList.toggle('card-selected', cards[i] === clickedCard);
+        }
+      }
+
+      for (var i = 0; i < cards.length; i++) {
+        (function (card) {
+          card.addEventListener('click', function () {
+            var label = card.getAttribute('data-label') || 'Support';
+            var subject = card.getAttribute('data-subject') || 'Nitro Rush 3D — Support';
+            selectTopic(label, subject, card);
+            showStatus(
+              'Opening your email app for "' + label + '". If nothing opens, click Open Gmail or Copy Email above.',
+              'info'
+            );
+          });
+        })(cards[i]);
+      }
+
+      if (emailSupportBtn) {
+        emailSupportBtn.addEventListener('click', function () {
+          var label = (selectedLabel && selectedLabel.textContent) || 'Support';
+          showStatus(
+            'Opening your email app for "' + label + '". If nothing opens, click Open Gmail or Copy Email above.',
+            'info'
+          );
+        });
+      }
+
+      if (openGmailBtn) {
+        openGmailBtn.addEventListener('click', function () {
+          showStatus(
+            'Opening Gmail compose in a new tab with ' + SUPPORT_EMAIL + ' pre-filled.',
+            'info'
+          );
+        });
+      }
+
+      function fallbackCopy(text) {
+        var textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        var copied = false;
+        try {
+          copied = document.execCommand('copy');
+        } catch (err) {
+          copied = false;
+        }
+        document.body.removeChild(textarea);
+        return copied;
+      }
+
+      function selectEmailText() {
+        if (!emailDisplay || !window.getSelection || !document.createRange) return;
+        try {
+          var range = document.createRange();
+          range.selectNodeContents(emailDisplay);
+          var selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        } catch (err) {
+          // Ignore selection errors in restricted browsers
+        }
+      }
+
+      function markCopied() {
+        showStatus('Email copied to clipboard: ' + SUPPORT_EMAIL, 'success');
+        if (!copyBtn) return;
+        copyBtn.textContent = 'Copied!';
+        copyBtn.classList.add('btn-copied');
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(function () {
+          copyBtn.textContent = 'Copy Email';
+          copyBtn.classList.remove('btn-copied');
+        }, 2500);
+      }
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(SUPPORT_EMAIL).then(
+              markCopied,
+              function () {
+                if (fallbackCopy(SUPPORT_EMAIL)) {
+                  markCopied();
+                } else {
+                  selectEmailText();
+                  showStatus('Could not copy automatically. Please copy manually: ' + SUPPORT_EMAIL, 'info');
+                }
+              }
+            );
+          } else if (fallbackCopy(SUPPORT_EMAIL)) {
+            markCopied();
+          } else {
+            selectEmailText();
+            showStatus('Could not copy automatically. Please copy manually: ' + SUPPORT_EMAIL, 'info');
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

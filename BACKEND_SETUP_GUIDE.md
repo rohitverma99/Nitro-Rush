@@ -12,7 +12,7 @@ Your single-player game works **100% offline right now**. Follow these simple st
    node server/multiplayer_server.mjs
    ```
    You will see:
-   `Sunset Highway 3D Multiplayer Server listening on ws://0.0.0.0:8787`
+   `Nitro Rush 3D Express+Socket.IO server listening on http://0.0.0.0:8787`
 3. Open [js/mp_config.js](file:///c:/Users/rohit/.gemini/antigravity/scratch/highway-racer/js/mp_config.js) and set:
    ```js
    WS_SERVER_URL: 'ws://127.0.0.1:8787',
@@ -25,7 +25,7 @@ Your single-player game works **100% offline right now**. Follow these simple st
 ## Step 2: Create a Free Supabase Project (For Friend Codes & Leaderboard)
 
 1. Go to https://supabase.com and sign up (free tier).
-2. Click **New Project**, choose a name like `sunset-highway-3d`, and set a strong database password (save it somewhere safe).
+2. Click **New Project**, choose a name like `nitro-rush-3d`, and set a strong database password (save it somewhere safe).
 3. In the left sidebar, click **SQL Editor → New Query**.
 4. Open `server/supabase_schema.sql` from this project, **copy all text**, paste it into Supabase SQL Editor, and click **Run**.
 5. Go to **Project Settings → API**:

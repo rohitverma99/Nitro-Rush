@@ -6,12 +6,16 @@
     name="viewport"
     content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
   />
-  <meta name="theme-color" content="#141122" />
+  <meta name="theme-color" content="#0b0b10" />
+  <meta name="application-name" content="Nitro Rush 3D" />
+  <meta name="apple-mobile-web-app-title" content="Nitro Rush 3D" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Sunset Highway 3D — Ultimate Racing</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23ff963a'/%3E%3Cstop offset='1' stop-color='%23ff3e55'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%23161326'/%3E%3Ccircle cx='32' cy='28' r='14' fill='url(%23g)'/%3E%3Cpolygon points='12,54 26,34 38,34 52,54' fill='%232e313b'/%3E%3Cline x1='32' y1='36' x2='32' y2='52' stroke='%23ffd24d' stroke-width='3' stroke-dasharray='5 4'/%3E%3C/svg%3E" />
+  <meta name="description" content="Nitro Rush 3D — High-speed 3D highway racing and real-time 2-player drag racing." />
+  <title>Nitro Rush 3D</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='nr' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff1e2d'/%3E%3Cstop offset='1' stop-color='%23ff7a00'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='14' fill='%2309090d' stroke='%23ff3b1f' stroke-width='3'/%3E%3Cpolygon points='14,50 22,14 31,14 39,35 43,14 51,14 43,50 34,50 26,29 22,50' fill='url(%23nr)'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/style.css" />
 
   <script type="importmap">
@@ -23,15 +27,31 @@
   </script>
 </head>
 <body>
+  <!-- Premium Nitro Rush 3D Splash / Loading Screen -->
+  <div id="splash-screen" class="splash-screen" aria-label="Loading Nitro Rush 3D">
+    <div class="splash-emblem">
+      <div class="brand-badge">NR</div>
+      <div class="splash-title">NITRO <span>RUSH 3D</span></div>
+      <div class="splash-bar"><i></i></div>
+      <small>IGNITING 3D ENGINE...</small>
+    </div>
+  </div>
+
   <!-- Full-screen Three.js 3D WebGL viewport -->
   <div id="game-container" aria-label="3D racing game viewport"></div>
+
+  <!-- Subtle high-quality windshield rain overlay (active race + HIGH weather quality only) -->
+  <div id="rain-screen-fx" class="rain-screen-fx hidden" aria-hidden="true"></div>
 
   <!-- ======================== MAIN MENU (Over Live 3D Showroom) ======================== -->
   <section id="menu-screen" class="screen-overlay menu-overlay" aria-label="Main Menu">
     <div class="topbar">
       <div class="brand-lockup">
-        <h1 class="game-title">SUNSET <span>HIGHWAY 3D</span></h1>
-        <span class="car-tag" id="menu-active-car">Suzuki Swift · India</span>
+        <div class="brand-row">
+          <span class="mini-emblem" aria-hidden="true">NR</span>
+          <h1 class="game-title">NITRO <span>RUSH 3D</span></h1>
+        </div>
+        <span class="car-tag" id="menu-tagline">RACE. UPGRADE. DOMINATE.</span>
       </div>
 
       <div class="topbar-right">
@@ -93,8 +113,8 @@
     <div class="garage-layout">
       <div class="garage-info glass-panel">
         <div class="tier-pill" id="garage-car-tier">STARTER</div>
-        <h3 id="garage-car-name">Suzuki Swift</h3>
-        <small class="disclaimer">Unofficial inspired 3D representation</small>
+        <h3 id="garage-car-name">Komo Zip</h3>
+        <small class="disclaimer">Original fictional 3D design</small>
 
         <div class="spec-bars" id="garage-spec-bars"></div>
 
@@ -102,6 +122,11 @@
           <button id="btn-garage-action" class="btn-primary" type="button">SELECTED</button>
           <button id="btn-garage-custom" class="btn-secondary" type="button">CUSTOMIZE</button>
         </div>
+        <button id="btn-garage-watch-ad" class="btn-reward-ad" type="button">
+          <span id="garage-ad-label">Watch Ad &amp; Earn +500 Coins</span>
+          <small id="garage-ad-count">0/8 today</small>
+        </button>
+        <p id="garage-ad-restricted-note" class="ad-restricted-note hidden">Earn coins by racing, missions &amp; daily rewards. Ads are disabled for this age group.</p>
         <div class="cam-bar" aria-label="Showroom camera controls">
           <button type="button" class="cam-btn" data-cam-view="34">3/4</button>
           <button type="button" class="cam-btn" data-cam-view="front">Front</button>
@@ -182,6 +207,10 @@
       <div class="hud-left-cluster">
         <div class="hud-card"><span class="hud-label">SCORE</span><strong id="hud-score">0</strong></div>
         <div class="hud-card"><span class="hud-label">DIST</span><strong id="hud-distance">0.00 km</strong></div>
+        <div class="hud-card clock-card" id="hud-clock-card">
+          <span class="hud-label" id="hud-env-label">SUNRISE · CLEAR</span>
+          <strong id="hud-clock">☀️ 06:00</strong>
+        </div>
       </div>
 
       <div id="hud-toast" class="hud-toast" aria-live="polite"></div>
@@ -225,7 +254,13 @@
   <!-- ======================== DRAG RACING HUD ======================== -->
   <section id="drag-hud" class="hud-overlay hidden" aria-label="Drag Racing HUD">
     <div class="hud-top">
-      <div class="hud-card"><span class="hud-label">TIME</span><strong id="drag-time">0.00s</strong></div>
+      <div class="hud-left-cluster">
+        <div class="hud-card"><span class="hud-label">TIME</span><strong id="drag-time">0.00s</strong></div>
+        <div class="hud-card clock-card" id="drag-clock-card">
+          <span class="hud-label" id="drag-env-label">SUNRISE · CLEAR</span>
+          <strong id="drag-clock">☀️ 06:00</strong>
+        </div>
+      </div>
       <div class="drag-progress-bars">
         <div class="prog-row"><span>YOU</span><div class="prog-track"><i id="drag-p-bar" class="p-bar"></i></div></div>
         <div class="prog-row"><span>RIVAL</span><div class="prog-track"><i id="drag-ai-bar" class="ai-bar"></i></div></div>
@@ -330,6 +365,14 @@
         <div class="daily-grid" id="daily-login-grid"></div>
         <button id="btn-claim-daily" class="btn-primary full-w" type="button">CLAIM TODAY'S REWARD</button>
       </div>
+      <div class="setting-group reward-ad-group">
+        <span class="setting-label">FREE BONUS COINS</span>
+        <button id="btn-rewards-watch-ad" class="btn-reward-ad" type="button">
+          <span id="rewards-ad-label">Watch Ad &amp; Earn +500 Coins</span>
+          <small id="rewards-ad-count">0/8 today</small>
+        </button>
+        <p id="rewards-ad-restricted-note" class="ad-restricted-note hidden">Earn coins by racing, missions &amp; daily rewards. Ads are disabled for this age group.</p>
+      </div>
       <div class="setting-group">
         <span class="setting-label">DAILY MISSIONS</span>
         <div class="mission-list" id="daily-mission-list"></div>
@@ -355,6 +398,130 @@
     </div>
   </section>
 
+  <!-- Legal Document Modal (Offline Privacy Policy & Terms & Conditions) -->
+  <section id="legal-doc-modal" class="screen-overlay modal-backdrop hidden" aria-label="Legal Document">
+    <div class="modal-card wide-modal legal-modal-card">
+      <div class="legal-head">
+        <button id="btn-legal-back" class="btn-back" type="button">← BACK</button>
+        <h2 class="modal-title" id="legal-doc-title">PRIVACY POLICY</h2>
+        <span class="modal-brand-tag">OFFLINE</span>
+      </div>
+      <div id="legal-doc-body" class="legal-doc-body"></div>
+      <div class="modal-actions">
+        <button id="btn-legal-open-online" class="btn-secondary" type="button">OPEN ONLINE</button>
+        <button id="btn-legal-close" class="btn-primary" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Customer Support Modal -->
+  <section id="support-modal" class="screen-overlay modal-backdrop hidden" aria-label="Customer Support">
+    <div class="modal-card wide-modal legal-modal-card">
+      <div class="legal-head">
+        <button id="btn-support-back" class="btn-back" type="button">← BACK</button>
+        <h2 class="modal-title">CUSTOMER SUPPORT</h2>
+        <span class="modal-brand-tag">RETRO GAMES</span>
+      </div>
+      <p class="modal-subtitle">How can we help you? Contact the Nitro Rush 3D support team for assistance.</p>
+      <div class="support-email-box">
+        <div>
+          <span class="setting-label">OFFICIAL SUPPORT EMAIL</span>
+          <strong id="support-email-display">nitrorush.support@gmail.com</strong>
+        </div>
+        <div class="support-email-actions">
+          <button id="btn-support-copy" class="btn-secondary" type="button">COPY EMAIL</button>
+          <button id="btn-support-contact" class="btn-primary" type="button">CONTACT SUPPORT</button>
+        </div>
+      </div>
+      <span class="setting-label" style="text-align:left;margin-top:8px;">SELECT A SUPPORT CATEGORY</span>
+      <div id="support-category-grid" class="support-cat-grid"></div>
+      <p class="setting-note" id="support-fallback-note">Opens your email app so you can review and edit your message before sending. No email is ever sent automatically.</p>
+      <div class="modal-actions">
+        <button id="btn-support-open-web" class="btn-secondary" type="button">OPEN WEB SUPPORT</button>
+        <button id="btn-support-close" class="btn-ghost" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Report a Bug Modal -->
+  <section id="bug-modal" class="screen-overlay modal-backdrop hidden" aria-label="Report a Bug">
+    <div class="modal-card wide-modal legal-modal-card">
+      <div class="legal-head">
+        <button id="btn-bug-back" class="btn-back" type="button">← BACK</button>
+        <h2 class="modal-title">REPORT A BUG</h2>
+        <span class="modal-brand-tag" id="bug-version-tag">v1.1</span>
+      </div>
+      <div class="setting-group">
+        <label class="setting-label" for="bug-category">ISSUE CATEGORY</label>
+        <select id="bug-category" class="legal-select"></select>
+      </div>
+      <div class="setting-group">
+        <label class="setting-label" for="bug-description">ISSUE DESCRIPTION</label>
+        <textarea id="bug-description" class="legal-textarea" rows="4" maxlength="2000" placeholder="Describe what happened and how to reproduce it (please do not include personal info)..."></textarea>
+      </div>
+      <div class="setting-group optin-box">
+        <label class="optin-row">
+          <input id="bug-optin-device" type="checkbox" />
+          <span>Optional: include Android version &amp; device model I type below</span>
+        </label>
+        <div id="bug-device-fields" class="bug-device-fields hidden">
+          <input id="bug-android-ver" class="mp-input" maxlength="40" placeholder="Android Version (optional, e.g. 14)" />
+          <input id="bug-device-model" class="mp-input" maxlength="60" placeholder="Device Model (optional, e.g. Pixel 5)" />
+        </div>
+        <small class="setting-note">Never automatically attaches IP addresses, advertising IDs, serial numbers, player data, credentials, or logs.</small>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-bug-prepare" class="btn-primary" type="button">PREPARE BUG REPORT EMAIL</button>
+        <button id="btn-bug-close" class="btn-ghost" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Data Deletion & Privacy Controls Modal -->
+  <section id="deletion-modal" class="screen-overlay modal-backdrop hidden" aria-label="Request Data Deletion">
+    <div class="modal-card wide-modal legal-modal-card">
+      <div class="legal-head">
+        <button id="btn-del-back" class="btn-back" type="button">← BACK</button>
+        <h2 class="modal-title">DATA DELETION</h2>
+        <span class="modal-brand-tag">PRIVACY</span>
+      </div>
+      <div class="legal-info-card">
+        <strong>1. Local Game Progress (On This Device)</strong>
+        <p>Coins, unlocked cars/maps, modifications, race stats, and settings are stored locally on your device. Resetting deletes them immediately and permanently.</p>
+        <button id="btn-reset-local-data" class="btn-danger" type="button">RESET LOCAL GAME PROGRESS</button>
+      </div>
+      <div class="legal-info-card">
+        <strong>2. Developer &amp; Third-Party Data Request</strong>
+        <p>To request deletion of any applicable personal data held by Retro Games (such as support emails) or inquire about third-party services (Google AdMob/UMP and Render), send an email request below. No fake server deletion is simulated.</p>
+        <button id="btn-request-deletion-email" class="btn-primary" type="button">EMAIL DATA DELETION REQUEST</button>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-del-open-web" class="btn-secondary" type="button">ONLINE DELETION INFO</button>
+        <button id="btn-del-close" class="btn-ghost" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- About Game Modal -->
+  <section id="about-modal" class="screen-overlay modal-backdrop hidden" aria-label="About Game">
+    <div class="modal-card legal-modal-card">
+      <div class="legal-head">
+        <button id="btn-about-back" class="btn-back" type="button">← BACK</button>
+        <h2 class="modal-title">ABOUT GAME</h2>
+        <span class="modal-brand-tag">INFO</span>
+      </div>
+      <div class="about-grid" id="about-info-grid"></div>
+      <div class="support-links-row">
+        <button id="btn-about-privacy" class="seg-btn" type="button">Privacy Policy</button>
+        <button id="btn-about-terms" class="seg-btn" type="button">Terms &amp; Conditions</button>
+        <button id="btn-about-support" class="seg-btn" type="button">Customer Support</button>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-about-close" class="btn-primary" type="button">CLOSE</button>
+      </div>
+    </div>
+  </section>
+
   <!-- Purchase Confirmation Modal -->
   <section id="confirm-modal" class="screen-overlay modal-backdrop hidden">
     <div class="modal-card">
@@ -370,6 +537,7 @@
   <!-- Pause Modal -->
   <section id="pause-screen" class="screen-overlay modal-backdrop hidden">
     <div class="modal-card">
+      <span class="modal-brand-tag">NITRO RUSH 3D</span>
       <h2 class="modal-title">PAUSED</h2>
       <div class="modal-actions">
         <button id="btn-resume" class="btn-primary" type="button">RESUME</button>
@@ -383,6 +551,7 @@
   <!-- Unified Results / Game Over Modal -->
   <section id="gameover-screen" class="screen-overlay modal-backdrop hidden">
     <div class="modal-card">
+      <span class="modal-brand-tag">NITRO RUSH 3D</span>
       <div id="go-new-best" class="new-best-badge hidden">★ NEW BEST!</div>
       <h2 class="modal-title crash-title" id="go-title">GAME OVER</h2>
       <p class="modal-subtitle" id="go-subtitle"></p>
@@ -397,15 +566,109 @@
   <!-- Settings Modal -->
   <section id="settings-modal" class="screen-overlay modal-backdrop hidden">
     <div class="modal-card">
+      <span class="modal-brand-tag">NITRO RUSH 3D</span>
       <h2 class="modal-title">SETTINGS</h2>
       <div class="setting-group">
         <span class="setting-label">GRAPHICS QUALITY</span>
-        <div class="segmented">
+        <div class="segmented five">
+          <button type="button" data-graphics="auto" class="seg-btn">AUTO</button>
           <button type="button" data-graphics="low" class="seg-btn">LOW</button>
-          <button type="button" data-graphics="medium" class="seg-btn">MEDIUM</button>
+          <button type="button" data-graphics="medium" class="seg-btn">MED</button>
           <button type="button" data-graphics="high" class="seg-btn">HIGH</button>
+          <button type="button" data-graphics="ultra" class="seg-btn">ULTRA</button>
         </div>
-        <small class="setting-note">Optimizes resolution, shadows, reflections &amp; traffic density for Android.</small>
+        <small class="setting-note">AUTO adapts resolution, shadows, bloom &amp; reflections for smooth Android FPS.</small>
+        <details class="adv-gfx-details">
+          <summary>Advanced Graphics Options</summary>
+          <div class="adv-gfx-grid">
+            <label class="adv-gfx-row"><span>Resolution</span>
+              <select id="gfx-render-scale" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="0.7">70%</option>
+                <option value="0.85">85%</option>
+                <option value="1">100%</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Shadows</span>
+              <select id="gfx-shadows" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="off">Off</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Reflections</span>
+              <select id="gfx-reflections" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="off">Off</option>
+                <option value="env">Env Only</option>
+                <option value="planar">Planar</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Bloom</span>
+              <select id="gfx-bloom" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="off">Off</option>
+                <option value="low">Low</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Volumetrics</span>
+              <select id="gfx-volumetric" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="off">Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Env Detail</span>
+              <select id="gfx-env-detail" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>Anti-Alias</span>
+              <select id="gfx-antialias" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="off">Off</option>
+                <option value="on">On</option>
+              </select>
+            </label>
+            <label class="adv-gfx-row"><span>FPS Limit</span>
+              <select id="gfx-fps-limit" class="legal-select">
+                <option value="auto">Auto</option>
+                <option value="30">30 FPS</option>
+                <option value="45">45 FPS</option>
+                <option value="60">60 FPS</option>
+              </select>
+            </label>
+          </div>
+        </details>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">DYNAMIC DAY / NIGHT (24-MIN CYCLE)</span>
+        <div class="segmented two">
+          <button type="button" data-daynight="on" class="seg-btn">ON</button>
+          <button type="button" data-daynight="off" class="seg-btn">OFF</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">DYNAMIC WEATHER</span>
+        <div class="segmented two">
+          <button type="button" data-dynweather="on" class="seg-btn">ON</button>
+          <button type="button" data-dynweather="off" class="seg-btn">OFF</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">WEATHER QUALITY</span>
+        <div class="segmented">
+          <button type="button" data-wquality="low" class="seg-btn">LOW</button>
+          <button type="button" data-wquality="medium" class="seg-btn">MEDIUM</button>
+          <button type="button" data-wquality="high" class="seg-btn">HIGH</button>
+        </div>
+        <small class="setting-note">Controls rain streaks, road reflections, clouds &amp; windshield droplets.</small>
       </div>
       <div class="setting-group">
         <div class="slider-row"><label for="slider-master">Master Volume</label><span id="val-master">85%</span></div>
@@ -419,10 +682,42 @@
         <div class="slider-row"><label for="slider-music">Music Volume</label><span id="val-music">42%</span></div>
         <input id="slider-music" type="range" min="0" max="100" value="42" />
       </div>
+      <div class="setting-group">
+        <span class="setting-label">SUPPORT &amp; LEGAL</span>
+        <div class="legal-menu-grid">
+          <button id="btn-legal-privacy" class="legal-row-btn" type="button"><span>📜</span> Privacy Policy</button>
+          <button id="btn-legal-terms" class="legal-row-btn" type="button"><span>📋</span> Terms &amp; Conditions</button>
+          <button id="btn-legal-support" class="legal-row-btn" type="button"><span>💬</span> Customer Support</button>
+          <button id="btn-legal-bug" class="legal-row-btn" type="button"><span>🐞</span> Report a Bug</button>
+          <button id="btn-privacy-options" class="legal-row-btn" type="button"><span>🛡️</span> Privacy Options</button>
+          <button id="btn-legal-deletion" class="legal-row-btn" type="button"><span>🗑️</span> Request Data Deletion</button>
+          <button id="btn-legal-about" class="legal-row-btn full-span" type="button"><span>ℹ️</span> About Game</button>
+        </div>
+        <div class="age-status-row" id="age-status-row">
+          <span id="age-status-text">Age Group: Not set (Ads Disabled)</span>
+          <button id="btn-open-age-gate" class="btn-age-link hidden" type="button">Set Age Group</button>
+        </div>
+        <small class="setting-note" id="ad-mode-note">Development Test Ads Mode — official Google test ads only.</small>
+      </div>
       <div class="modal-actions">
         <button id="btn-settings-mute" class="btn-secondary" type="button">Sound: ON</button>
         <button id="btn-settings-close" class="btn-primary" type="button">DONE</button>
       </div>
+    </div>
+  </section>
+
+  <!-- Neutral Age Screening Modal (Mixed-Age Privacy Safeguard — zero ad/coin incentives) -->
+  <section id="age-gate-modal" class="screen-overlay modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Age Information">
+    <div class="modal-card age-gate-card">
+      <h2 class="modal-title">AGE INFORMATION</h2>
+      <p class="modal-subtitle">Select your age group so we can apply the right privacy settings. All races, cars, missions, and normal coin rewards work for everyone.</p>
+      <div class="age-gate-options">
+        <button type="button" class="age-choice-btn" data-age-choice="child">Under 13</button>
+        <button type="button" class="age-choice-btn" data-age-choice="teen">13&ndash;17</button>
+        <button type="button" class="age-choice-btn" data-age-choice="adult">18 or older</button>
+      </div>
+      <button type="button" id="btn-age-skip" class="age-skip-btn" data-age-choice="unknown">Skip for now</button>
+      <small class="setting-note age-privacy-note">No birth date is collected or sent to any server. Only your age category is saved locally on this device.</small>
     </div>
   </section>
 

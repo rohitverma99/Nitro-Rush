@@ -33,22 +33,33 @@ const REWARD_SECRET = process.env.MP_REWARD_SECRET || crypto.randomBytes(24).toS
 
 const ROOM_WORDS = ['NITRO', 'TURBO', 'APEX', 'BOOST', 'SPEED', 'VORTEX', 'DRAG', 'SPARK', 'SHIFT', 'HYPER'];
 
-// Parse CORS allowlist from env
-const configuredOrigins = String(process.env.CORS_ORIGINS || '')
+// Parse strict CORS allowlist from env (normalize trailing slashes; no wildcard in production!)
+const rawOrigins = String(process.env.CORS_ORIGINS || '')
   .split(',')
-  .map((s) => s.trim())
+  .map((s) => s.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
+if (NODE_ENV === 'production' && rawOrigins.includes('*')) {
+  console.warn('[CORS] WARNING: Wildcard "*" is ignored in production. Set explicit frontend origins in CORS_ORIGINS.');
+}
+if (NODE_ENV === 'production' && rawOrigins.filter((o) => o !== '*').length === 0) {
+  console.warn('[CORS] WARNING: CORS_ORIGINS is empty in production — browser origins will be blocked until configured.');
+}
+
+const configuredOrigins = rawOrigins.filter((o) => NODE_ENV !== 'production' || o !== '*');
+
 function isOriginAllowed(origin) {
-  if (!origin) return true; // Allows server-to-server / Node tests / native Android WebView
-  if (configuredOrigins.includes('*')) return true;
-  if (configuredOrigins.includes(origin)) return true;
+  if (!origin) return true; // Allows server-to-server / Node tests / requests without Origin header
+  const normalized = String(origin).trim().replace(/\/+$/, '');
+  if (NODE_ENV !== 'production' && configuredOrigins.includes('*')) return true;
+  if (configuredOrigins.includes(normalized)) return true;
   // In development, allow localhost / 127.0.0.1 / local LAN Wi-Fi origins for easy phone testing
   if (NODE_ENV !== 'production') {
-    if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/i.test(origin)) {
+    if (/^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$/i.test(normalized)) {
       return true;
     }
   }
+  console.warn(`[CORS] Blocked origin: ${normalized} (NODE_ENV=${NODE_ENV})`);
   return false;
 }
 
@@ -75,11 +86,19 @@ app.get('/health', (_req, res) => {
 });
 
 app.get('/', (_req, res) => {
-  res.status(200).type('text/plain').send('Sunset Highway 3D — Express + Socket.IO Drag Racing Backend');
+  res.status(200).type('text/plain').send('Nitro Rush 3D — Express + Socket.IO Drag Racing Backend');
+});
+
+app.use((err, _req, res, next) => {
+  if (err && err.message === 'Origin not allowed by CORS') {
+    return res.status(403).json({ ok: false, error: 'Origin not allowed by CORS' });
+  }
+  return next(err);
 });
 
 const httpServer = http.createServer(app);
 const io = new Server(httpServer, {
+  path: '/socket.io/',
   cors: {
     origin(origin, cb) {
       if (isOriginAllowed(origin)) return cb(null, true);
@@ -87,10 +106,19 @@ const io = new Server(httpServer, {
     },
     methods: ['GET', 'POST'],
   },
-  transports: ['websocket', 'polling'],
+  transports: ['polling', 'websocket'],
   pingInterval: 15000,
   pingTimeout: 20000,
   maxHttpBufferSize: 16 * 1024, // 16 KB max payload safety limit
+});
+
+io.engine.on('connection_error', (err) => {
+  console.warn('[Socket.IO] connection_error:', {
+    code: err.code,
+    message: err.message,
+    origin: err.req?.headers?.origin || '(none)',
+    url: err.req?.url,
+  });
 });
 
 // In-memory state (never relies on client localStorage!)
@@ -157,6 +185,7 @@ function publicRoom(room) {
     statusLabel: computeRoomStatusLabel(room),
     expiresAt: room.expiresAt,
     serverNow: Date.now(),
+    env: room.env,
     players: room.players.map((p) => ({
       playerId: p.playerId,
       username: p.username,
@@ -309,6 +338,8 @@ const sweepTimer = setInterval(() => {
 sweepTimer.unref();
 
 io.on('connection', (socket) => {
+  const connOrigin = socket.handshake.headers.origin || '(none)';
+  console.log(`[Socket.IO] connected id=${socket.id} transport=${socket.conn.transport.name} origin=${connOrigin}`);
   const session = {
     playerId: null,
     username: 'Racer',
@@ -364,6 +395,13 @@ io.on('connection', (socket) => {
       createdAt: now,
       expiresAt: now + ROOM_TTL_MS,
       raceStartedAt: 0,
+      env: {
+        epochMs: now,
+        startHour: Number.isFinite(Number(payload.startHour)) ? ((Number(payload.startHour) % 24) + 24) % 24 : 6.0,
+        weatherSeed: crypto.randomInt(1, 2147483647),
+        dynamicDayNight: payload.dynamicDayNight !== false,
+        dynamicWeather: payload.dynamicWeather !== false,
+      },
       countdownTimer: null,
       timeoutTimer: null,
       players: [{
@@ -484,13 +522,13 @@ io.on('connection', (socket) => {
     room.status = 'countdown';
     room.players.forEach((p) => { p.finishedTimeSec = null; p.progress = 0; p.finishSpeedKmh = 0; });
     const startAt = Date.now() + COUNTDOWN_MS;
-    io.to(room.code).emit('race_countdown', { startAt, serverNow: Date.now(), room: publicRoom(room) });
+    io.to(room.code).emit('race_countdown', { startAt, serverNow: Date.now(), env: room.env, room: publicRoom(room) });
 
     room.countdownTimer = setTimeout(() => {
       if (!rooms.has(room.code)) return;
       room.status = 'racing';
       room.raceStartedAt = Date.now();
-      io.to(room.code).emit('race_go', { serverTime: room.raceStartedAt, room: publicRoom(room) });
+      io.to(room.code).emit('race_go', { serverTime: room.raceStartedAt, env: room.env, room: publicRoom(room) });
       room.timeoutTimer = setTimeout(() => finalizeRace(room), RACE_TIMEOUT_MS);
     }, COUNTDOWN_MS);
   });
@@ -552,7 +590,8 @@ io.on('connection', (socket) => {
   });
 
   // 10. Unexpected Disconnect -> 15s grace window for mobile reconnect
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason) => {
+    console.log(`[Socket.IO] disconnected id=${socket.id} reason=${reason}`);
     const code = session.roomCode;
     const pid = session.playerId;
     playersBySocket.delete(socket.id);
@@ -574,5 +613,5 @@ io.on('connection', (socket) => {
 });
 
 httpServer.listen(PORT, '0.0.0.0', () => {
-  console.log(`Sunset Highway 3D Express+Socket.IO server listening on http://0.0.0.0:${PORT} (${NODE_ENV}, Room TTL: ${Math.round(ROOM_TTL_MS / 60000)}m)`);
+  console.log(`Nitro Rush 3D Express+Socket.IO server listening on http://0.0.0.0:${PORT} (${NODE_ENV}, Room TTL: ${Math.round(ROOM_TTL_MS / 60000)}m, CORS origins: ${configuredOrigins.length})`);
 });

@@ -54,7 +54,7 @@ function test(name, fn) {
 }
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
-console.log('=== SUNSET HIGHWAY 3D — QA SUITE ===\n');
+console.log('=== NITRO RUSH 3D — QA SUITE ===\n');
 
 // 1. Drift Removal Verification
 test('Drift Removal: js/drift.js is completely deleted', () => {

@@ -6,7 +6,7 @@
 // ============================================================================
 
 import * as THREE from 'three';
-import { CONFIG } from './config.js';
+import { CONFIG, resolveGraphicsConfig } from './config.js';
 import { getCarById, getEffectiveCarStats, getMapById } from './catalog.js';
 import { createSaveManager } from './storage.js';
 import { createTextureLibrary } from './textures.js';
@@ -19,10 +19,23 @@ import { createAudioEngine } from './audio.js';
 import { createDragMode } from './drag.js';
 import { createMultiplayerClient } from './multiplayer.js';
 import { createUIController } from './ui.js';
+import { createAdMobService } from './ads.js';
+import { DEFAULT_START_HOUR, createEnvironmentAnchor, evaluateEnvironment } from './environment.js';
+
+// Module-level guard so Android hardware back-button is never registered twice
+let backButtonRegistered = false;
 
 export function createHighwayGame(container) {
   const save = createSaveManager();
-  let preset = CONFIG.GRAPHICS[save.data.settings.graphics] || CONFIG.GRAPHICS.medium;
+  let preset = resolveGraphicsConfig(save.data.settings);
+  const autoTierOrder = ['low', 'medium', 'high', 'ultra'];
+  let autoActiveTier = preset.id;
+  let lastRenderAt = 0;
+  let lastAutoSwitchAt = 0;
+  const frameTimeBuf = [];
+  const FRAME_BUF_MAX = 120;
+  let slowAccumSec = 0;
+  let fastAccumSec = 0;
 
   const textures = createTextureLibrary(preset.anisotropy);
   const sceneCtx = createSceneContext(container, preset);
@@ -38,6 +51,21 @@ export function createHighwayGame(container) {
   effects.setWindEnabled(preset.windStreaks);
   const dragMode = createDragMode(scene, textures);
   const audio = createAudioEngine(save.data.settings);
+
+  // Non-blocking rewarded-only Google AdMob service (test IDs only, UMP consent, Android-only)
+  let adAudioRestoreMute = null;
+  const ads = createAdMobService({
+    save,
+    onFullScreenAdStateChange(isOpen) {
+      if (isOpen) {
+        adAudioRestoreMute = save.data.settings.muted;
+        audio.updateSettings({ ...save.data.settings, muted: true });
+      } else if (adAudioRestoreMute !== null) {
+        audio.updateSettings({ ...save.data.settings, muted: adAudioRestoreMute });
+        adAudioRestoreMute = null;
+      }
+    },
+  });
 
   // Real opponent 3D vehicle + overhead username nameplate (used ONLY in live 2P multiplayer)
   let opponentCar = null;
@@ -169,6 +197,19 @@ export function createHighwayGame(container) {
   let activeCareerEvent = null;
   let lastDragOpts = { distanceMode: 'quarter', difficulty: 'medium' };
 
+  // Single-player deterministic Day/Night & Weather clock anchor (24 real min = 24 game hrs)
+  let spEnvAnchor = createEnvironmentAnchor(DEFAULT_START_HOUR);
+  let activeEnvState = evaluateEnvironment({
+    mapDef: initialMap,
+    elapsedRealSec: 0,
+    startHour: spEnvAnchor.startHour,
+    weatherSeed: spEnvAnchor.weatherSeed,
+    dynamicDayNight: Boolean(save.data.settings.dynamicDayNight),
+    dynamicWeather: Boolean(save.data.settings.dynamicWeather),
+  });
+  let currentGripFactor = 1.0;
+  let lastClockUiUpdate = 0;
+
   // Runtime stats
   let elapsed = 0;
   let lastFrameTime = performance.now();
@@ -243,34 +284,132 @@ export function createHighwayGame(container) {
     ui.clearTouchPressed();
   }
 
+  function cleanupRaceState({ clearTraffic = true } = {}) {
+    clearInputs();
+    effects.reset();
+    if (clearTraffic) trafficSystem.reset();
+    dragMode.cleanup();
+    camShake = 0;
+    crashSpin = 0;
+    lateralVel = 0;
+    steerVisual = 0;
+    scrapeCooldown = 0;
+    if (playerCar) {
+      playerCar.root.position.set(0, 0, 0);
+      playerCar.root.rotation.set(0, 0, 0);
+      playerCar.bodyPivot.position.set(0, 0, 0);
+      playerCar.bodyPivot.rotation.set(0, 0, 0);
+      playerCar.setBraking(false);
+      playerCar.setAccelerating(0);
+      playerCar.setNitroActive(false);
+    }
+    audio.setRainIntensity(0);
+    if (typeof ui !== 'undefined' && ui) ui.clearTransientUI();
+  }
+
+  function applyLiveEnvironment(mapDef, nowMs, { weatherX = 0, weatherZ = 0, weatherSpeed = 0, isRacing = false, dt = 0.016, isDrag = false } = {}) {
+    const mpAnchor = isMpRace ? mp.getEnvironmentAnchor() : null;
+    const useMp = Boolean(mpAnchor);
+    const elapsedRealSec = useMp
+      ? mpAnchor.elapsedRealSec
+      : Math.max(0, (nowMs - spEnvAnchor.epochMs) / 1000);
+    const startHour = useMp ? mpAnchor.startHour : spEnvAnchor.startHour;
+    const weatherSeed = useMp ? mpAnchor.weatherSeed : spEnvAnchor.weatherSeed;
+    const dynamicDayNight = useMp ? Boolean(mpAnchor.dynamicDayNight) : Boolean(save.data.settings.dynamicDayNight);
+    const dynamicWeather = useMp ? Boolean(mpAnchor.dynamicWeather) : Boolean(save.data.settings.dynamicWeather);
+    const weatherQuality = save.data.settings.weatherQuality || 'medium';
+
+    activeEnvState = evaluateEnvironment({
+      mapDef,
+      elapsedRealSec,
+      startHour,
+      weatherSeed,
+      dynamicDayNight,
+      dynamicWeather,
+    });
+    activeEnvState.inTunnel = !isDrag && world.isCameraInTunnel(camera.position.z);
+    currentGripFactor = activeEnvState.gripFactor;
+
+    sceneCtx.applyEnvironment(activeEnvState, preset, weatherQuality);
+    if (isDrag) {
+      sunLight.position.z = activeEnvState.sunDir.z + weatherZ;
+      sunLight.target.position.set(0, 0, weatherZ);
+      dragMode.applyEnvironment(activeEnvState, weatherQuality);
+    } else {
+      world.applyEnvironment(activeEnvState, weatherQuality);
+    }
+
+    // Keep close-up menu/showroom orbit clean without blinding headlight cone sprites clipping the car!
+    const isShowroomOrMenu = ['menu', 'garage', 'workshop', 'maps'].includes(state);
+    const beamsOn = !isShowroomOrMenu && preset.headlightBeams && activeEnvState.headlights > 0.45;
+    playerCar.setBeamsVisible(beamsOn);
+    playerCar.setHeadlightsPower(activeEnvState.headlights);
+    trafficSystem.setHeadlightsPower(activeEnvState.headlights);
+    if (opponentCar && opponentCar.setHeadlightsPower) {
+      opponentCar.setHeadlightsPower(activeEnvState.headlights);
+      opponentCar.setBeamsVisible(beamsOn);
+    }
+
+    sceneCtx.updateSky(elapsed, weatherX, weatherZ, weatherSpeed, dt);
+
+    const rainAmt = isRacing && !activeEnvState.isSnowMap ? activeEnvState.rainIntensity : 0;
+    audio.setRainIntensity(rainAmt);
+
+    // Lightweight CSS windshield droplets only when actively racing on HIGH weather quality
+    const showDrops = isRacing && !activeEnvState.isSnowMap && weatherQuality === 'high' && activeEnvState.rainIntensity > 0.08;
+    ui.setRainOverlay(showDrops ? Math.min(0.88, activeEnvState.rainIntensity * 0.9) : 0);
+
+    // Throttle HUD clock DOM updates to ~4Hz (zero DOM thrash!)
+    if (nowMs - lastClockUiUpdate >= 250) {
+      lastClockUiUpdate = nowMs;
+      ui.updateClockHUD({
+        hudIcon: activeEnvState.hudIcon,
+        clockText: activeEnvState.clockText,
+        phaseLabel: activeEnvState.phaseLabel,
+        weatherLabel: activeEnvState.weather.label,
+      });
+    }
+  }
+
   function setWorldVisibility(mode) {
     world.setVisible(mode === 'highway');
     dragMode.setVisible(mode === 'drag');
     sceneCtx.horizonGroup.visible = true;
     showroomGroup.visible = false;
-    if (mode !== 'highway') trafficSystem.reset();
+    // ALWAYS reset traffic & coins when switching world mode (fixes crashed traffic car lingering on Main Menu!)
+    trafficSystem.reset();
+  }
+
+  function applyResolvedPreset(nextPreset) {
+    preset = nextPreset;
+    textures.setAnisotropy(preset.anisotropy);
+    sceneCtx.applyGraphicsPreset(preset);
+    world.applyPreset(preset);
+    trafficSystem.setMaxActive(preset.maxTraffic);
+    effects.setWindEnabled(preset.windStreaks);
   }
 
   function applySettings(patch) {
     const prevGfx = save.data.settings.graphics;
+    const prevOpts = JSON.stringify(save.data.settings.gfxOptions || {});
     save.updateSettings(patch);
     audio.updateSettings(save.data.settings);
-    if (save.data.settings.graphics !== prevGfx) {
-      preset = CONFIG.GRAPHICS[save.data.settings.graphics] || CONFIG.GRAPHICS.medium;
-      textures.setAnisotropy(preset.anisotropy);
-      sceneCtx.applyGraphicsPreset(preset);
-      world.applyPreset(preset);
-      const curMap = save.getSelectedMap();
-      const nightOrRain = curMap.theme.sunIntensity < 2.0 || curMap.weather === 'rain';
-      playerCar.setBeamsVisible(preset.headlightBeams && (nightOrRain || state === 'endless' || state === 'drag' ? true : curMap.id === 'india' || curMap.id === 'los_angeles'));
-      trafficSystem.setMaxActive(preset.maxTraffic);
-      effects.setWindEnabled(preset.windStreaks);
+    const nextOpts = JSON.stringify(save.data.settings.gfxOptions || {});
+    if (save.data.settings.graphics !== prevGfx || nextOpts !== prevOpts || 'gfxOptions' in patch) {
+      const next = resolveGraphicsConfig(save.data.settings);
+      autoActiveTier = next.id;
+      slowAccumSec = 0;
+      fastAccumSec = 0;
+      applyResolvedPreset(next);
+    }
+    if ('dynamicDayNight' in patch || 'dynamicWeather' in patch || 'weatherQuality' in patch) {
+      lastClockUiUpdate = 0;
+      applyLiveEnvironment(save.getSelectedMap(), Date.now(), { isRacing: state === 'endless' || state === 'drag', isDrag: state === 'drag' });
     }
   }
 
   function showShowroomScene(angle = 0.68) {
-    clearInputs();
-    dragMode.cleanup();
+    cleanupRaceState({ clearTraffic: true });
     setWorldVisibility('highway');
     mountCar(save.data.selectedCarId);
     const map = save.getSelectedMap();
@@ -278,28 +417,30 @@ export function createHighwayGame(container) {
     world.applyMap(map);
     playerCar.root.position.set(0, 0, 0);
     playerCar.root.rotation.set(0, 0, 0);
+    playerCar.bodyPivot.position.set(0, 0, 0);
     playerCar.bodyPivot.rotation.set(0, 0, 0);
     playerCar.setBraking(false);
+    playerCar.setAccelerating(0);
     playerCar.setNitroActive(false);
-    const isNightOrRain = map.theme.sunIntensity < 2.0 || map.weather === 'rain';
-    playerCar.setBeamsVisible(preset.headlightBeams && (isNightOrRain || map.id === 'india' || map.id === 'los_angeles'));
     orbitAutoRotate = true;
     orbitAngle = angle;
-    orbitRadius = 5.8;
-    orbitHeight = 1.95;
+    orbitRadius = 6.9;
+    orbitHeight = 2.35;
     audio.updateDriveAudio({ active: false, speedRatio: 0, accelerating: false, braking: false, steeringHard: false });
     audio.setMusicActive(false);
-    sunLight.position.set(16, 26, -34);
+    audio.setRainIntensity(0);
     sunLight.target.position.set(0, 0, 0);
+    applyLiveEnvironment(map, Date.now(), { isRacing: false });
   }
 
   function startEndless(overrideMapId = null, multiplayer = false) {
     audio.unlock();
-    clearInputs();
-    dragMode.cleanup();
+    cleanupRaceState({ clearTraffic: true });
     isMpRace = Boolean(multiplayer);
     if (!isMpRace) clearOpponent();
     const map = overrideMapId ? getMapById(overrideMapId) : save.getSelectedMap();
+    activeRaceMap = map;
+    previewingMapObj = null;
     sceneCtx.applyMapTheme(map);
     world.applyMap(map);
     setWorldVisibility('highway');
@@ -323,25 +464,29 @@ export function createHighwayGame(container) {
     effects.reset();
     playerCar.root.position.set(0, 0, 0);
     playerCar.root.rotation.set(0, 0, 0);
+    playerCar.bodyPivot.position.set(0, 0, 0);
     playerCar.bodyPivot.rotation.set(0, 0, 0);
     playerCar.setBraking(false);
     playerCar.setNitroActive(false);
-    sunLight.position.set(16, 26, -34);
     sunLight.target.position.set(0, 0, 0);
 
     state = 'endless';
     pausedFrom = 'endless';
+    lastClockUiUpdate = 0;
     audio.setMusicActive(true);
     ui.showEndlessHUD();
+    applyLiveEnvironment(map, Date.now(), { isRacing: true });
   }
 
   function startDrag(opts) {
     audio.unlock();
-    clearInputs();
+    cleanupRaceState({ clearTraffic: true });
     lastDragOpts = opts;
     isMpRace = Boolean(opts.multiplayer);
     if (!isMpRace) clearOpponent();
     const map = opts.mapId ? getMapById(opts.mapId) : save.getSelectedMap();
+    activeRaceMap = map;
+    previewingMapObj = null;
     sceneCtx.applyMapTheme(map);
     setWorldVisibility('drag');
     mountCar(save.data.selectedCarId);
@@ -359,10 +504,12 @@ export function createHighwayGame(container) {
 
     state = 'drag';
     pausedFrom = 'drag';
+    lastClockUiUpdate = 0;
     camPos.set(-3.2, 2.9, 8.2);
     camLook.set(0, 1.0, -18);
     audio.setMusicActive(true);
     ui.showDragHUD();
+    applyLiveEnvironment(map, Date.now(), { isRacing: true, isDrag: true });
   }
 
   function startCareerEvent(ev) {
@@ -371,6 +518,9 @@ export function createHighwayGame(container) {
     else if (ev.mode === 'drag') startDrag({ distanceMode: ev.distance, difficulty: ev.difficulty, mapId: ev.mapId });
   }
 
+  let activeRaceMap = initialMap;
+  let previewingMapObj = null;
+
   function pauseGame() {
     if (state !== 'endless' && state !== 'drag') return;
     pausedFrom = state;
@@ -378,6 +528,8 @@ export function createHighwayGame(container) {
     clearInputs();
     audio.updateDriveAudio({ active: false, speedRatio: 0, accelerating: false, braking: false, steeringHard: false });
     audio.setMusicActive(false);
+    audio.setRainIntensity(0);
+    ui.setRainOverlay(0);
     ui.showPaused();
   }
 
@@ -426,10 +578,12 @@ export function createHighwayGame(container) {
     },
     previewMap: (mapId) => {
       const map = getMapById(mapId);
+      previewingMapObj = map;
       sceneCtx.applyMapTheme(map);
       world.applyMap(map);
     },
     restoreMap: () => {
+      previewingMapObj = null;
       const map = save.getSelectedMap();
       sceneCtx.applyMapTheme(map);
       world.applyMap(map);
@@ -486,8 +640,67 @@ export function createHighwayGame(container) {
     shiftDown: () => dragMode.shiftDown(() => audio.playShift(false)),
   };
 
-  const ui = createUIController({ save, mp, actions, getInputState: () => input });
+  const ui = createUIController({ save, mp, ads, actions, getInputState: () => input });
   ui.showMenu();
+  // Pre-connect Socket.IO early so Render wakes up before the player clicks Create Room
+  mp.connect();
+  // Initialize AdMob consent & preload asynchronously (never blocks Three.js startup!)
+  ads.initAsync();
+
+  // Native Android hardware back-button support via Capacitor 8 App plugin.
+  // Isolated in try/catch & deferred safely so plugin issues NEVER block Three.js startup.
+  // Handles BOTH Promise return (official @capacitor/app wrapper) AND synchronous handle
+  // object return (raw window.Capacitor.Plugins.App injected by Android JSExport.java).
+  let capBackListener = null;
+  function registerAndroidBackButton() {
+    try {
+      if (backButtonRegistered) return;
+      const cap = typeof window !== 'undefined' ? window.Capacitor : null;
+      const isCapAndroid = Boolean(
+        cap &&
+        typeof cap.isNativePlatform === 'function' &&
+        cap.isNativePlatform() &&
+        typeof cap.getPlatform === 'function' &&
+        cap.getPlatform() === 'android'
+      );
+      if (!isCapAndroid) return;
+
+      const capApp = cap.Plugins?.App;
+      if (!capApp || typeof capApp.addListener !== 'function') return;
+
+      backButtonRegistered = true;
+      const handleOrPromise = capApp.addListener('backButton', () => {
+        if (ui.closeTopModal()) return;
+        if (state === 'endless' || state === 'drag') { pauseGame(); return; }
+        if (state === 'paused') { resumeGame(); return; }
+        if (state === 'workshop') { actions.openGarage(); return; }
+        if (state === 'garage' || state === 'maps' || state === 'results') { actions.goMenu(); return; }
+        if (typeof capApp.exitApp === 'function') {
+          try {
+            const exitRes = capApp.exitApp();
+            if (exitRes && typeof exitRes.catch === 'function') exitRes.catch(() => {});
+          } catch (exitErr) {
+            console.warn('[Capacitor] exitApp failed:', exitErr);
+          }
+        }
+      });
+
+      if (handleOrPromise && typeof handleOrPromise.then === 'function') {
+        handleOrPromise
+          .then((handle) => { capBackListener = handle; })
+          .catch((err) => {
+            backButtonRegistered = false;
+            console.warn('[Capacitor] backButton listener promise rejected:', err);
+          });
+      } else if (handleOrPromise && typeof handleOrPromise.remove === 'function') {
+        capBackListener = handleOrPromise;
+      }
+    } catch (err) {
+      backButtonRegistered = false;
+      console.warn('[Capacitor] Back button registration skipped:', err);
+    }
+  }
+  registerAndroidBackButton();
 
   // Keyboard support across all modes
   window.addEventListener('keydown', (e) => {
@@ -554,12 +767,54 @@ export function createHighwayGame(container) {
     if (document.hidden && (state === 'endless' || state === 'drag')) pauseGame();
   });
 
-  // Main 60 FPS Loop
+  // Main Adaptive 30–60 FPS Render Loop
   function frame(now) {
     rafId = requestAnimationFrame(frame);
+
+    // Optional user FPS cap (30 / 45 / 60)
+    const fpsCap = preset.fpsLimit || 60;
+    if (fpsCap < 58 && lastRenderAt > 0 && now - lastRenderAt < (1000 / fpsCap) - 1.5) {
+      return;
+    }
+    const rawFrameMs = lastRenderAt > 0 ? Math.min(200, now - lastRenderAt) : 16.67;
+    lastRenderAt = now;
+
+    // Record frame times for AUTO adaptive governor & diagnostics
+    frameTimeBuf.push(rawFrameMs);
+    if (frameTimeBuf.length > FRAME_BUF_MAX) frameTimeBuf.shift();
+
     const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
     lastFrameTime = now;
     elapsed += dt;
+
+    // AUTO adaptive quality scaling with hysteresis (prevents rapid oscillation!)
+    if (save.data.settings.graphics === 'auto' && now - lastAutoSwitchAt > 6000 && frameTimeBuf.length >= 45) {
+      const avgMs = frameTimeBuf.reduce((a, b) => a + b, 0) / frameTimeBuf.length;
+      const curIdx = autoTierOrder.indexOf(autoActiveTier);
+      if (avgMs > 38 && curIdx > 0) {
+        slowAccumSec += dt;
+        fastAccumSec = 0;
+        if (slowAccumSec >= 3.0) {
+          slowAccumSec = 0;
+          lastAutoSwitchAt = now;
+          autoActiveTier = autoTierOrder[curIdx - 1];
+          applyResolvedPreset(resolveGraphicsConfig({ ...save.data.settings, graphics: autoActiveTier }));
+        }
+      } else if (avgMs < 18 && curIdx < autoTierOrder.length - 2) {
+        // Conservative AUTO ceiling at 'high' (Ultra reserved for manual selection on capable devices)
+        fastAccumSec += dt;
+        slowAccumSec = 0;
+        if (fastAccumSec >= 8.0) {
+          fastAccumSec = 0;
+          lastAutoSwitchAt = now;
+          autoActiveTier = autoTierOrder[curIdx + 1];
+          applyResolvedPreset(resolveGraphicsConfig({ ...save.data.settings, graphics: autoActiveTier }));
+        }
+      } else {
+        slowAccumSec = Math.max(0, slowAccumSec - dt * 0.5);
+        fastAccumSec = Math.max(0, fastAccumSec - dt * 0.5);
+      }
+    }
 
     if (['menu', 'garage', 'workshop', 'maps'].includes(state)) {
       if (!isDragging && orbitAutoRotate) orbitAngle += dt * (state === 'workshop' ? 0.16 : 0.24);
@@ -575,7 +830,7 @@ export function createHighwayGame(container) {
       const offsetX = isShowroom ? -0.65 : 0;
 
       camPos.lerp(new THREE.Vector3(Math.sin(orbitAngle) * radius + offsetX, height, Math.cos(orbitAngle) * radius), Math.min(1, dt * 6));
-      camLook.lerp(new THREE.Vector3(offsetX * 0.4, state === 'maps' ? 1.5 : 0.72, state === 'maps' ? -10 : 0), Math.min(1, dt * 6));
+      camLook.lerp(new THREE.Vector3(offsetX * 0.4, state === 'maps' ? 1.5 : state === 'menu' ? 0.25 : 0.72, state === 'maps' ? -10 : 0), Math.min(1, dt * 6));
       camera.position.copy(camPos);
       camera.lookAt(camLook);
 
@@ -584,14 +839,21 @@ export function createHighwayGame(container) {
         camera.fov += (baseFov - camera.fov) * Math.min(1, dt * 5);
         camera.updateProjectionMatrix();
       }
-      sceneCtx.updateSky(elapsed, 0, 0, cruise, dt);
+      applyLiveEnvironment(state === 'maps' && previewingMapObj ? previewingMapObj : save.getSelectedMap(), Date.now(), { weatherX: 0, weatherZ: 0, weatherSpeed: cruise, isRacing: false, dt });
+    } else if (state === 'results') {
+      // Allow crash flash & sparks to naturally decay during Results screen instead of freezing!
+      if (effects.hasActiveParticles()) {
+        effects.update(dt, 4, false);
+      }
+      audio.setRainIntensity(0);
+      ui.setRainOverlay(0);
     } else if (state === 'endless') {
       const inp = activeInputs();
       const difficulty = Math.min(1, distance / 2600);
       const maxCarMs = Math.min(105, effectiveStats.topSpeedKmh / 3.6);
       const accelPower = 11 + effectiveStats.accel * 0.14;
-      const brakePower = 22 + effectiveStats.braking * 0.22;
-      const steerSpeed = 8.5 + effectiveStats.handling * 0.05;
+      const brakePower = (22 + effectiveStats.braking * 0.22) * (0.65 + 0.35 * currentGripFactor);
+      const steerSpeed = (8.5 + effectiveStats.handling * 0.05) * (0.72 + 0.28 * currentGripFactor);
 
       const usingNitro = inp.nitro && nitro > 0.02;
       if (usingNitro) nitro = Math.max(0, nitro - dt * 0.26);
@@ -605,7 +867,8 @@ export function createHighwayGame(container) {
       maxSpeedHit = Math.max(maxSpeedHit, speed * 3.6);
 
       const steerDir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-      lateralVel += (steerDir * steerSpeed - lateralVel) * Math.min(1, dt * 10);
+      const latGrip = Math.min(1, dt * (10 * currentGripFactor));
+      lateralVel += (steerDir * steerSpeed - lateralVel) * latGrip;
       playerX += lateralVel * dt;
       scrapeCooldown = Math.max(0, scrapeCooldown - dt);
       if (Math.abs(playerX) > CONFIG.ROAD.MAX_PLAYER_X) {
@@ -692,11 +955,11 @@ export function createHighwayGame(container) {
       camera.fov += (baseFov + speedRatio * 12 + (usingNitro ? 5 : 0) - camera.fov) * Math.min(1, dt * 5);
       camera.updateProjectionMatrix();
 
-      sunLight.position.x = 16 + playerX * 0.35;
+      sunLight.position.x = activeEnvState.sunDir.x + playerX * 0.35;
       sunLight.target.position.set(playerX, 0, -6);
       audio.updateDriveAudio({ active: true, speedRatio, accelerating: inp.accel, braking: inp.brake, steeringHard: Math.abs(steerVisual) > 0.6, nitro: usingNitro });
       effects.update(dt, speed, true);
-      sceneCtx.updateSky(elapsed, playerX, 0, speed, dt);
+      applyLiveEnvironment(activeRaceMap, Date.now(), { weatherX: playerX, weatherZ: 0, weatherSpeed: speed, isRacing: true, dt });
       ui.updateEndlessHUD({ score, distanceKm: distance / 1000, coins: runCoins, speedKmh: speed * 3.6, maxKmh: maxCarMs * 3.6, nitro });
 
       // Sync live multiplayer opponent & send throttled telemetry (~15 Hz) during Friends Normal Race
@@ -764,10 +1027,8 @@ export function createHighwayGame(container) {
       }
 
       effects.update(dt, t.speedKmh / 3.6, t.phase === 'racing');
-      sunLight.position.z = -t.playerZ - 26;
-      sunLight.target.position.set(0, 0, -t.playerZ);
       audio.updateDriveAudio({ active: true, speedRatio: Math.min(1, t.speedKmh / 390), accelerating: inp.accel, braking: inp.brake, steeringHard: false, nitro: inp.nitro, rpmOverride: t.rpm });
-      sceneCtx.updateSky(elapsed, 0, -t.playerZ, t.speedKmh / 3.6, dt);
+      applyLiveEnvironment(activeCareerEvent?.mapId ? getMapById(activeCareerEvent.mapId) : (lastDragOpts.mapId ? getMapById(lastDragOpts.mapId) : save.getSelectedMap()), Date.now(), { weatherX: 0, weatherZ: -t.playerZ, weatherSpeed: t.speedKmh / 3.6, isRacing: true, dt, isDrag: true });
 
       if (result && result.finished) {
         clearInputs();
@@ -799,17 +1060,62 @@ export function createHighwayGame(container) {
       }
     }
 
-    sceneCtx.renderer.render(scene, camera);
+    const isShowroomFrame = state === 'garage' || state === 'workshop';
+    sceneCtx.renderFrame({
+      wetness: activeEnvState?.wetness || 0,
+      isShowroom: isShowroomFrame,
+      elapsed,
+      scrollZ: state === 'drag' ? 0 : world.getScrollZ(),
+      hideDuringReflect: state === 'drag' ? null : world.getRoadSurfaces(),
+    });
+  }
+
+  // Dev-only graphics diagnostic switch (never affects gameplay or multiplayer)
+  if (typeof window !== 'undefined') {
+    window.__nrGfxDiag = (mode = 'all') => {
+      if (mode === 'base') sceneCtx.setDiagnosticOverrides({ postProcess: false, planarReflections: false });
+      else if (mode === 'bloom') sceneCtx.setDiagnosticOverrides({ postProcess: true, bloom: 2, volumetric: false, grading: false, planarReflections: false });
+      else if (mode === 'volumetric') sceneCtx.setDiagnosticOverrides({ postProcess: true, bloom: 0, volumetric: true, grading: false, planarReflections: false });
+      else if (mode === 'grading') sceneCtx.setDiagnosticOverrides({ postProcess: true, bloom: 0, volumetric: false, grading: true, planarReflections: false });
+      else if (mode === 'reflections') sceneCtx.setDiagnosticOverrides({ postProcess: false, planarReflections: true });
+      else sceneCtx.applyGraphicsPreset(preset);
+      return sceneCtx.getRenderStats();
+    };
   }
 
   rafId = requestAnimationFrame(frame);
 
   return {
     getState: () => state,
+    getGraphicsStats() {
+      const sorted = [...frameTimeBuf].sort((a, b) => a - b);
+      const avgMs = sorted.length ? sorted.reduce((a, b) => a + b, 0) / sorted.length : 0;
+      const p99Ms = sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.99))] : 0;
+      return {
+        requestedMode: save.data.settings.graphics,
+        activePreset: preset.id,
+        avgFrameMs: Number(avgMs.toFixed(2)),
+        fps: avgMs > 0 ? Number((1000 / avgMs).toFixed(1)) : 0,
+        onePercentLowFps: p99Ms > 0 ? Number((1000 / p99Ms).toFixed(1)) : 0,
+        ...sceneCtx.getRenderStats(),
+      };
+    },
     dispose() {
       cancelAnimationFrame(rafId);
+      if (capBackListener && typeof capBackListener.remove === 'function') {
+        try {
+          const rm = capBackListener.remove();
+          if (rm && typeof rm.catch === 'function') rm.catch(() => {});
+        } catch {}
+        capBackListener = null;
+      }
+      backButtonRegistered = false;
+      cleanupRaceState({ clearTraffic: true });
+      effects.dispose();
+      trafficSystem.dispose();
       dragMode.cleanup();
       clearOpponent();
+      ads.dispose();
       mp.dispose();
       playerCar?.dispose();
       audio.dispose();

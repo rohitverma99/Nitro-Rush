@@ -1,4 +1,4 @@
-# MULTIPLAYER IMPLEMENTATION — Sunset Highway 3D
+# MULTIPLAYER IMPLEMENTATION — Nitro Rush 3D
 
 ## Recommended Hybrid Architecture
 

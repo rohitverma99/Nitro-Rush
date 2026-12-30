@@ -1,4 +1,4 @@
-# DRAG RACE TEST REPORT — Sunset Highway 3D
+# DRAG RACE TEST REPORT — Nitro Rush 3D
 
 ## 1. Root Cause: Why Drag Race Felt Slower Than Normal Race
 

@@ -1,4 +1,4 @@
-# Sunset Highway 3D — Express + Socket.IO Multiplayer Backend
+# Nitro Rush 3D — Express + Socket.IO Multiplayer Backend
 
 Real-time **2-player private drag racing room server** built with **Node.js**, **Express**, and **Socket.IO**. Designed for easy deployment on **Render** and clean separation from the frontend game.
 

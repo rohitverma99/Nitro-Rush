@@ -1,4 +1,4 @@
-# MULTIPLAYER ROOM TEST REPORT — Sunset Highway 3D
+# MULTIPLAYER ROOM TEST REPORT — Nitro Rush 3D
 
 **Date:** 2026-12-26  
 **Project:** `c:\Users\rohit\.gemini\antigravity\scratch\highway-racer`  

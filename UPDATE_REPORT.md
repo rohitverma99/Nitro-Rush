@@ -1,4 +1,4 @@
-# UPDATE REPORT — Sunset Highway 3D
+# UPDATE REPORT — Nitro Rush 3D
 
 **Date:** 2026-12-26  
 **Project:** `c:\Users\rohit\.gemini\antigravity\scratch\highway-racer`  

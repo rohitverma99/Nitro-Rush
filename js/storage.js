@@ -15,12 +15,43 @@ import {
   getMapById,
   getUpgradeCost,
 } from './catalog.js';
-import { DEFAULT_SETTINGS, detectRecommendedGraphics } from './config.js';
+import { DEFAULT_GFX_OPTIONS, DEFAULT_SETTINGS, detectRecommendedGraphics } from './config.js';
 
 const SAVE_KEY = 'sunset_hw3d_save_v2';
 const LEGACY_BEST_KEY = 'sunset_hw3d_best_score_v1';
 const LEGACY_COINS_KEY = 'sunset_hw3d_total_coins_v1';
 const LEGACY_SETTINGS_KEY = 'sunset_hw3d_settings_v1';
+
+// Lightweight client-side nickname safety filter (discourages PII & profanity for younger players).
+// NOTE: Server-side validation is also recommended before public multiplayer promotion.
+const BLOCKED_NAME_WORDS = [
+  'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'pussy', 'cunt',
+  'nigger', 'nigga', 'faggot', 'retard', 'whore', 'slut', 'porn', 'sex',
+  'nude', 'rape', 'kill', 'suicide', 'nazi', 'hitler', 'admin', 'moderator',
+];
+
+export function validateSafeNickname(rawName) {
+  const cleaned = String(rawName ?? '')
+    .replace(/[^A-Za-z0-9 _-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 16);
+  const raw = String(rawName ?? '').trim();
+
+  if (!cleaned) return { ok: false, reason: 'Please enter a short nickname (letters or numbers).' };
+  if (/[@.]\w{2,}|https?:|www\.|\b(gmail|yahoo|outlook|hotmail|insta|snap|whatsapp|discord|telegram)\b/i.test(raw)) {
+    return { ok: false, reason: 'Do not include emails, links, or social handles in your nickname.' };
+  }
+  const digitCount = (raw.match(/\d/g) || []).length;
+  if (digitCount >= 7) {
+    return { ok: false, reason: 'Do not include phone numbers or long numeric IDs in your nickname.' };
+  }
+  const compact = cleaned.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (BLOCKED_NAME_WORDS.some((w) => compact.includes(w))) {
+    return { ok: false, reason: 'Please choose a respectful, family-friendly nickname.' };
+  }
+  return { ok: true, value: cleaned };
+}
 
 function todayIso() {
   const d = new Date();
@@ -68,6 +99,11 @@ function createFreshSave() {
     completedCareer: [],
     achievements: [],
     claimedRewardIds: [],
+    blockedPlayerIds: [],
+    rewardedAdStats: { date: '', count: 0 },
+    // Minimal local-only age category for children's privacy (NO birth date collected or sent).
+    // Valid values: 'unset' | 'unknown' | 'child' | 'teen' | 'adult'
+    ageGate: { status: 'unset' },
     dailyLogin: { streak: 0, lastClaimDate: '' },
     dailyMissionsDate: '',
     dailyMissions: [],
@@ -134,6 +170,27 @@ export function createSaveManager() {
   if (typeof data.avatar !== 'string' || !data.avatar) data.avatar = '🏎️';
   if (typeof data.friendCode !== 'string' || !/^SH-[A-Z0-9]{6}$/.test(data.friendCode)) data.friendCode = fresh.friendCode;
   if (!Array.isArray(data.claimedRewardIds)) data.claimedRewardIds = [];
+  if (!Array.isArray(data.blockedPlayerIds)) data.blockedPlayerIds = [];
+  data.blockedPlayerIds = data.blockedPlayerIds.filter((id) => typeof id === 'string' && id.length > 0).slice(-100);
+  // Sanitize pre-existing saved usernames against PII/profanity conservatively
+  const nameCheck = validateSafeNickname(data.username);
+  if (!nameCheck.ok) data.username = 'Racer';
+  if (!data.rewardedAdStats || typeof data.rewardedAdStats !== 'object') {
+    data.rewardedAdStats = { date: '', count: 0 };
+  } else {
+    data.rewardedAdStats = {
+      date: typeof data.rewardedAdStats.date === 'string' ? data.rewardedAdStats.date : '',
+      count: safeNum(data.rewardedAdStats.count, 0, 0),
+    };
+  }
+
+  const VALID_AGE_STATUSES = ['unset', 'unknown', 'child', 'teen', 'adult'];
+  if (!data.ageGate || typeof data.ageGate !== 'object' || !VALID_AGE_STATUSES.includes(data.ageGate.status)) {
+    data.ageGate = { status: 'unset' };
+  } else {
+    // Strip any extra unexpected fields so only the minimal age category is persisted
+    data.ageGate = { status: data.ageGate.status };
+  }
 
   if (!data.dailyLogin || typeof data.dailyLogin !== 'object') {
     data.dailyLogin = { streak: 0, lastClaimDate: '' };
@@ -145,12 +202,27 @@ export function createSaveManager() {
   }
 
   const rawSettings = data.settings && typeof data.settings === 'object' ? data.settings : {};
+  const rawGfx = rawSettings.gfxOptions && typeof rawSettings.gfxOptions === 'object' ? rawSettings.gfxOptions : {};
   data.settings = {
-    graphics: ['low', 'medium', 'high'].includes(rawSettings.graphics) ? rawSettings.graphics : fresh.settings.graphics,
+    graphics: ['auto', 'low', 'medium', 'high', 'ultra'].includes(rawSettings.graphics) ? rawSettings.graphics : 'auto',
     masterVolume: safeUnit(rawSettings.masterVolume, fresh.settings.masterVolume),
     sfxVolume: safeUnit(rawSettings.sfxVolume, fresh.settings.sfxVolume),
     musicVolume: safeUnit(rawSettings.musicVolume, fresh.settings.musicVolume),
     muted: Boolean(rawSettings.muted),
+    dynamicDayNight: rawSettings.dynamicDayNight === undefined ? true : Boolean(rawSettings.dynamicDayNight),
+    dynamicWeather: rawSettings.dynamicWeather === undefined ? true : Boolean(rawSettings.dynamicWeather),
+    weatherQuality: ['low', 'medium', 'high'].includes(rawSettings.weatherQuality) ? rawSettings.weatherQuality : fresh.settings.weatherQuality,
+    gfxOptions: {
+      ...DEFAULT_GFX_OPTIONS,
+      renderScale: rawGfx.renderScale === 'auto' || [0.7, 0.85, 1, 1.0].includes(Number(rawGfx.renderScale)) ? rawGfx.renderScale : 'auto',
+      shadows: ['auto', 'off', 'low', 'medium', 'high'].includes(rawGfx.shadows) ? rawGfx.shadows : 'auto',
+      reflections: ['auto', 'off', 'env', 'planar'].includes(rawGfx.reflections) ? rawGfx.reflections : 'auto',
+      bloom: ['auto', 'off', 'low', 'high'].includes(rawGfx.bloom) ? rawGfx.bloom : 'auto',
+      volumetric: ['auto', 'off', 'on'].includes(rawGfx.volumetric) ? rawGfx.volumetric : 'auto',
+      envDetail: ['auto', 'low', 'medium', 'high'].includes(rawGfx.envDetail) ? rawGfx.envDetail : 'auto',
+      antialias: ['auto', 'off', 'on'].includes(rawGfx.antialias) ? rawGfx.antialias : 'auto',
+      fpsLimit: rawGfx.fpsLimit === 'auto' || [30, 45, 60].includes(Number(rawGfx.fpsLimit)) ? rawGfx.fpsLimit : 'auto',
+    },
   };
 
   // Ensure arrays & starter ownership remain valid
@@ -420,15 +492,88 @@ export function createSaveManager() {
       return true;
     },
 
+    getAgeStatus() {
+      return data.ageGate?.status || 'unset';
+    },
+
+    isAdEligibleAge() {
+      // Conservative mixed-age rule: ads & ad SDK init are allowed ONLY for 'adult'
+      return data.ageGate?.status === 'adult';
+    },
+
+    setAgeStatus(nextStatus) {
+      const allowed = ['unknown', 'child', 'teen', 'adult'];
+      if (!allowed.includes(nextStatus)) return false;
+      const cur = data.ageGate?.status || 'unset';
+      // Prevent casual self-upgrade by minors once restricted age category is recorded
+      if ((cur === 'child' || cur === 'teen') && nextStatus !== cur) {
+        return false;
+      }
+      data.ageGate = { status: nextStatus };
+      persist();
+      return true;
+    },
+
+    getRewardedAdCountToday() {
+      const today = todayIso();
+      if (data.rewardedAdStats.date !== today) return 0;
+      return data.rewardedAdStats.count;
+    },
+
+    claimRewardedAd(attemptId, amount) {
+      if (!attemptId || typeof attemptId !== 'string') return { ok: false, reason: 'Invalid reward token.' };
+      if (data.claimedRewardIds.includes(attemptId)) return { ok: false, reason: 'Reward already claimed.' };
+      const safeAmt = Math.max(0, Math.min(1000, Math.floor(Number(amount) || 0)));
+      if (safeAmt <= 0) return { ok: false, reason: 'Invalid reward amount.' };
+      const today = todayIso();
+      if (data.rewardedAdStats.date !== today) {
+        data.rewardedAdStats = { date: today, count: 0 };
+      }
+      data.rewardedAdStats.count += 1;
+      data.claimedRewardIds.push(attemptId);
+      data.claimedRewardIds = data.claimedRewardIds.slice(-100);
+      data.coins += safeAmt;
+      persist();
+      return { ok: true, amount: safeAmt, countToday: data.rewardedAdStats.count };
+    },
+
+    isPlayerBlocked(playerId) {
+      return Boolean(playerId && data.blockedPlayerIds.includes(playerId));
+    },
+
+    blockPlayer(playerId) {
+      if (!playerId || typeof playerId !== 'string' || playerId === data.playerId) return false;
+      if (!data.blockedPlayerIds.includes(playerId)) {
+        data.blockedPlayerIds.push(playerId);
+        data.blockedPlayerIds = data.blockedPlayerIds.slice(-100);
+        persist();
+      }
+      return true;
+    },
+
+    unblockPlayer(playerId) {
+      const idx = data.blockedPlayerIds.indexOf(playerId);
+      if (idx === -1) return false;
+      data.blockedPlayerIds.splice(idx, 1);
+      persist();
+      return true;
+    },
+
     updateProfile({ username, avatar }) {
+      let rejectedReason = '';
       if (typeof username === 'string') {
-        const clean = username.replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 16);
-        if (clean) data.username = clean;
+        const res = validateSafeNickname(username);
+        if (res.ok) {
+          data.username = res.value;
+        } else {
+          rejectedReason = res.reason;
+        }
       }
       if (typeof avatar === 'string' && avatar.length <= 4) {
         data.avatar = avatar;
       }
       persist();
+      return rejectedReason ? { ok: false, reason: rejectedReason } : { ok: true, username: data.username };
     },
 
     completeCareerEvent(eventDef) {
@@ -471,6 +616,21 @@ export function createSaveManager() {
     updateSettings(patch) {
       data.settings = { ...data.settings, ...patch };
       persist();
+    },
+
+    resetAllProgress() {
+      try {
+        localStorage.removeItem(SAVE_KEY);
+        localStorage.removeItem(LEGACY_BEST_KEY);
+        localStorage.removeItem(LEGACY_COINS_KEY);
+        localStorage.removeItem(LEGACY_SETTINGS_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      data = createFreshSave();
+      ensureDailyMissions(data);
+      persist();
+      return data;
     },
   };
 }

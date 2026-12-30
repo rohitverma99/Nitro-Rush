@@ -190,18 +190,47 @@ export function createTrafficAndCoins(scene, textures) {
       maxActiveLimit = max;
     },
 
+    setHeadlightsPower(power) {
+      const p = Math.max(0, Math.min(1, Number(power) || 0));
+      for (const v of trafficPool) {
+        if (v.setHeadlightsPower) v.setHeadlightsPower(p);
+      }
+    },
+
     reset() {
       for (const v of trafficPool) {
         v.active = false;
         v.group.visible = false;
+        v.group.position.set(0, 0, CONFIG.TRAFFIC.DESPAWN_Z + 100);
+        v.group.rotation.set(0, 0, 0);
         v.nearMissAwarded = false;
       }
       for (const c of coinPool) {
         c.active = false;
         c.mesh.visible = false;
+        c.mesh.position.set(0, CONFIG.COINS.HEIGHT, CONFIG.COINS.DESPAWN_Z + 100);
+        c.mesh.rotation.set(0, 0, 0);
       }
       spawnTimer = 0.7;
       coinSpawnTimer = 1.6;
+    },
+
+    dispose() {
+      const disposedMats = new Set();
+      const disposeGroup = (grp) => {
+        grp.traverse((o) => {
+          if (o.geometry) o.geometry.dispose();
+          if (o.material) {
+            const mats = Array.isArray(o.material) ? o.material : [o.material];
+            for (const m of mats) {
+              if (!disposedMats.has(m)) { disposedMats.add(m); m.dispose(); }
+            }
+          }
+        });
+        scene.remove(grp);
+      };
+      for (const v of trafficPool) disposeGroup(v.group);
+      for (const c of coinPool) disposeGroup(c.mesh);
     },
 
     /**

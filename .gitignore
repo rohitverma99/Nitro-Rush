@@ -3,6 +3,13 @@
 .env.*
 !.env.example
 
+# Android signing keys and secrets
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+key.properties
+
 # Dependencies
 node_modules/
 **/node_modules/
@@ -10,6 +17,7 @@ node_modules/
 # Build files
 dist/
 build/
+www/
 
 # Logs
 *.log

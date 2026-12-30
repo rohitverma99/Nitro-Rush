@@ -1,5 +1,5 @@
 // ============================================================================
-// main.js — Application Entry Point for Sunset Highway 3D
+// main.js — Application Entry Point for Nitro Rush 3D
 // ============================================================================
 
 import { createHighwayGame } from './game.js';
@@ -20,8 +20,17 @@ function boot() {
 
   try {
     window.__SUNSET_HW_GAME__ = createHighwayGame(container);
+    // Smoothly fade out the Nitro Rush 3D splash screen once WebGL starts
+    const splash = document.getElementById('splash-screen');
+    if (splash) {
+      requestAnimationFrame(() => {
+        splash.classList.add('fade-out');
+        setTimeout(() => splash.classList.add('hidden'), 420);
+      });
+    }
   } catch (err) {
-    console.error('Failed to launch Sunset Highway 3D:', err);
+    console.error('Failed to launch Nitro Rush 3D:', err);
+    document.getElementById('splash-screen')?.classList.add('hidden');
     showFatalError(
       err?.message ||
         'WebGL is unavailable. Please open this game in Chrome or another modern WebGL browser.'

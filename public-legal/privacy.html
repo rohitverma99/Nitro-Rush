@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — Nitro Rush 3D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="index.html">NITRO <span>RUSH 3D</span></a>
+      <nav>
+        <a class="active" href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms</a>
+        <a href="support.html">Support</a>
+        <a href="data-deletion.html">Data Deletion</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Privacy Policy</h1>
+      <p class="meta">Effective Date: December 28, 2026 &middot; Developer: Retro Games &middot; Package: <code>com.nitrorush.game</code></p>
+
+      <h2>1. Introduction &amp; Developer Identity</h2>
+      <p>This Privacy Policy explains how <strong>Retro Games</strong> handles information in <strong>Nitro Rush 3D</strong> for Android. No mandatory account registration is required to play. Questions: <a href="mailto:nitrorush.support@gmail.com">nitrorush.support@gmail.com</a>.</p>
+
+      <h2>2. Information Processed</h2>
+      <ul>
+        <li><strong>Local device storage (localStorage):</strong> randomly generated player ID, optional display name (default: "Racer"), emoji avatar, friend code, virtual coins, XP, level, race statistics, unlocked cars and maps, customizations, achievements, daily rewards/missions, claimed reward IDs, rewarded-ad daily counter, and settings.</li>
+        <li><strong>Online multiplayer data (only when using Friends &amp; Multiplayer):</strong> player ID, display name, avatar, selected car ID, temporary room code, ready state, and live race telemetry held in server memory only.</li>
+        <li><strong>Network &amp; hosting data:</strong> standard connection metadata (IP address, Socket.IO connection ID, transport type, request origin) processed during online multiplayer connections.</li>
+        <li><strong>Device hints (local only):</strong> user agent and approximate device memory used locally to pick default graphics quality.</li>
+        <li><strong>Third-party advertising SDK (Google AdMob &amp; UMP):</strong> when ads are active, Google may collect advertising identifiers, IP address, device info, ad interaction events, diagnostics, and consent state under Google policies.</li>
+        <li><strong>Support emails:</strong> email address and message contents voluntarily sent to us. Bug report device details are optional and user-provided only.</li>
+      </ul>
+
+      <h2>3. Cookies &amp; Analytics</h2>
+      <p>Nitro Rush 3D does not include its own analytics SDKs (such as Firebase Analytics or Google Analytics) and does not set website cookies. Google AdMob/UMP may use platform identifiers subject to consent and applicable law.</p>
+
+      <h2>4. Purpose of Processing</h2>
+      <ul>
+        <li>Save local game progress, coins, cars, maps, and preferences.</li>
+        <li>Provide real-time two-player online drag racing rooms.</li>
+        <li>Select suitable graphics quality on Android devices.</li>
+        <li>Provide voluntary rewarded video ads (500 virtual coins per valid completion, capped at 8/day).</li>
+        <li>Respect user consent choices via Google UMP and respond to voluntary support requests.</li>
+      </ul>
+
+      <h2>5. Google AdMob &amp; UMP Consent</h2>
+      <p>Nitro Rush 3D integrates <code>@capacitor-community/admob</code> for voluntary rewarded advertisements only (no banner or interstitial ads). Development test ads are active by default and live production ads remain disabled until approval. On Android, the Google Mobile Ads SDK merges standard advertising permissions (such as <code>AD_ID</code> and ad-services permissions) and a pre-init provider (<code>MobileAdsInitProvider</code>); we enable <code>DELAY_APP_MEASUREMENT_INIT</code> and block AdMob/UMP initialization for Under 13, 13&ndash;17, and unknown/skipped age groups. Learn more: <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a>, <a href="https://policies.google.com/technologies/ads" rel="noopener noreferrer">Google Advertising Technologies</a>, and <a href="https://support.google.com/admob/answer/6128543" rel="noopener noreferrer">Google AdMob Privacy Info</a>.</p>
+
+      <h2>6. Render Hosting Services</h2>
+      <p>Multiplayer rooms run on a Node.js/Socket.IO server hosted by Render (<a href="https://render.com/privacy" rel="noopener noreferrer">Render Privacy Policy</a>). No persistent multiplayer database is used; lobby rooms expire automatically (default 10 minutes) and disconnected sessions clear after a short reconnect window (default 15 seconds). Render may process access logs and IP addresses under its own policies.</p>
+
+      <h2>7. Children&rsquo;s Privacy</h2>
+      <p>Nitro Rush 3D is intended for all ages, including children. We show a neutral first-launch age-group selector (Under 13, 13&ndash;17, 18 or older, or Skip for now) and store only the minimal age category locally &mdash; never a birth date or birth year. Advertising initialization, UMP requests, and rewarded ads are disabled for Under 13, 13&ndash;17, and unknown/skipped age groups while keeping all ordinary gameplay and coin rewards available. Multiplayer uses private 2-player rooms with no public chat or voice, client-side nickname filtering against obvious personal info/profanity, local player blocking, and email-based reporting. Live production ads remain disabled until all applicable children&rsquo;s privacy safeguards are finalized.</p>
+
+      <h2>8. Data Sharing &amp; Security</h2>
+      <p>We do not sell personal information. Data is shared only as needed to run multiplayer rooms, voluntary ads (Google AdMob/UMP), hosting (Render), or when required by law. Multiplayer uses encrypted HTTPS/WSS transport and no passwords or payment cards are stored.</p>
+
+      <h2>9. Retention, Rights &amp; Data Deletion</h2>
+      <p>Local data remains on your device until reset in-game (<em>Settings &rarr; Support &amp; Legal &rarr; Request Data Deletion</em>) or until you uninstall the app. Temporary multiplayer data exists only in server memory while active. See <a href="data-deletion.html">Data Deletion Requests</a> or email <a href="mailto:nitrorush.support@gmail.com">nitrorush.support@gmail.com</a>.</p>
+
+      <h2>10. Changes &amp; Contact</h2>
+      <p>We may update this Privacy Policy as features or laws change, updating the Effective Date above. Contact: Retro Games &mdash; <a href="mailto:nitrorush.support@gmail.com">nitrorush.support@gmail.com</a>.</p>
+    </main>
+    <footer>&copy; 2026 Retro Games &middot; Nitro Rush 3D</footer>
+  </div>
+</body>
+</html>
